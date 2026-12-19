@@ -248,6 +248,34 @@
       .filter((test) => state.division === 'Todas' || Catalog.divisionName(test.division) === state.division);
   }
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function createIcon(name) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(SVG_NS, 'use');
+    use.setAttribute('href', `#i-${name}`);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function createTubeCap(color) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'tube-cap');
+    svg.setAttribute('viewBox', '0 0 12 16');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.setProperty('--tube-color', color);
+    const cap = document.createElementNS(SVG_NS, 'rect');
+    cap.setAttribute('class', 'cap');
+    for (const [k, v] of [['x', 1], ['y', 0], ['width', 10], ['height', 5], ['rx', 1.5]]) cap.setAttribute(k, v);
+    const body = document.createElementNS(SVG_NS, 'path');
+    body.setAttribute('class', 'body');
+    body.setAttribute('d', 'M2.5 5.5v7a3.5 3.5 0 0 0 7 0v-7');
+    svg.append(cap, body);
+    return svg;
+  }
+
   function createTag(text, className = '') {
     const tag = document.createElement('span');
     tag.className = `tag ${className}`.trim();
@@ -349,7 +377,7 @@
         condBox.className = 'condition-notice';
         const condTitle = document.createElement('div');
         condTitle.className = 'condition-title';
-        condTitle.textContent = '⚠️ Condición Preanalítica o Administrativa de Referencia:';
+        condTitle.append(createIcon('alert'), 'Condición preanalítica o administrativa de referencia:');
         const condBody = document.createElement('div');
         condBody.className = 'condition-body';
         condBody.textContent = rule.condicion;
@@ -388,11 +416,6 @@
     const card = document.createElement('article');
     card.className = `test-card${state.expanded.has(test.id) ? ' open' : ''}`;
 
-    const strip = document.createElement('span');
-    strip.className = 'tube-strip';
-    strip.style.setProperty('--tube-color', Catalog.tubeColor(test.tipo_muestra));
-    strip.setAttribute('aria-hidden', 'true');
-
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'card-toggle';
@@ -426,7 +449,8 @@
         meta.appendChild(authTag);
       }
       if (rule.condicion && !Catalog.isUninformativeValue(rule.condicion)) {
-        const condTag = createTag('⚠️ Condicionada', 'condition-tag');
+        const condTag = createTag('Condicionada', 'condition-tag');
+        condTag.prepend(createIcon('alert'));
         condTag.title = 'Requiere cumplimiento de condición';
         meta.appendChild(condTag);
       }
@@ -434,7 +458,10 @@
 
     if (test.tipo_muestra && !Catalog.isUninformativeValue(test.tipo_muestra)) {
       const sample = document.createElement('span');
-      appendFormattedText(sample, test.tipo_muestra);
+      sample.className = 'tube-pill';
+      const sampleText = document.createElement('span');
+      appendFormattedText(sampleText, test.tipo_muestra);
+      sample.append(createTubeCap(Catalog.tubeColor(test.tipo_muestra)), sampleText);
       meta.appendChild(sample);
     }
     main.append(name, meta);
@@ -442,7 +469,7 @@
     const chevron = document.createElement('span');
     chevron.className = 'chevron';
     chevron.setAttribute('aria-hidden', 'true');
-    chevron.textContent = '⌄';
+    chevron.appendChild(createIcon('chevron'));
     toggle.append(main, chevron);
 
     const details = document.createElement('div');
@@ -466,7 +493,7 @@
       updateExpandButton();
     });
 
-    card.append(strip, toggle, details);
+    card.append(toggle, details);
     return card;
   }
 

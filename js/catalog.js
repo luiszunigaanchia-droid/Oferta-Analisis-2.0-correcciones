@@ -381,7 +381,7 @@
   function tubeColor(sampleType) {
     const value = cleanText(sampleType, 500);
     for (const [pattern, color] of TUBE_RULES) if (pattern.test(value)) return color;
-    return '#bdccc6';
+    return '#7a8e87';
   }
 
   function isUninformativeValue(value) {

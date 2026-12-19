@@ -14,6 +14,14 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 7v6M9 10h6M10 21v-4h4v4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
+  </svg>
   <header id="appHeader" class="appbar">
     <div class="header-row">
       <div class="brand-block">
@@ -28,18 +36,18 @@
 
     <div class="search-row">
       <label class="sr-only" for="searchInput">Buscar análisis</label>
-      <span class="search-symbol" aria-hidden="true">⌕</span>
+      <span class="search-symbol" aria-hidden="true"><svg class="icon"><use href="#i-search"/></svg></span>
       <input id="searchInput" type="search" placeholder="Buscar por prueba, código, muestra, perfil o contenido…" autocomplete="off" spellcheck="false">
-      <button id="clearSearchButton" class="clear-search" type="button" aria-label="Limpiar búsqueda" hidden>×</button>
+      <button id="clearSearchButton" class="clear-search" type="button" aria-label="Limpiar búsqueda" hidden><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
 
     <div class="center-selector-row">
       <button id="centerSelectorButton" class="center-selector-btn" type="button" aria-haspopup="dialog">
-        <span class="center-btn-icon" aria-hidden="true">🏥</span>
+        <span class="center-btn-icon" aria-hidden="true"><svg class="icon"><use href="#i-building"/></svg></span>
         <span id="selectedCenterLabel" class="center-btn-text">Seleccionar área, unidad o centro…</span>
-        <span class="center-btn-arrow" aria-hidden="true">▾</span>
+        <span class="center-btn-arrow" aria-hidden="true"><svg class="icon"><use href="#i-chevron"/></svg></span>
       </button>
-      <button id="clearCenterFilterButton" class="clear-center-btn" type="button" title="Ver todo el catálogo" hidden>✕ Ver todo</button>
+      <button id="clearCenterFilterButton" class="clear-center-btn" type="button" title="Ver todo el catálogo" hidden><svg class="icon"><use href="#i-x"/></svg><span>Ver todo</span></button>
     </div>
 
     <div id="divisionChips" class="chips" aria-label="Filtrar por división"></div>
@@ -53,7 +61,7 @@
   <main class="main-container">
     <section id="classificationStatusBanner" class="classification-banner" aria-labelledby="classificationStatusTitle">
       <div class="banner-content">
-        <span class="banner-icon" aria-hidden="true">🕓</span>
+        <span class="banner-icon" aria-hidden="true"><svg class="icon"><use href="#i-clock"/></svg></span>
         <div>
           <strong id="classificationStatusTitle">Clasificación de referencias en proceso</strong>
           <p id="classificationStatusText">El catálogo puede consultarse, pero todavía no indica qué pruebas puede referir cada centro.</p>
@@ -63,7 +71,7 @@
 
     <div id="centerActiveBanner" class="center-active-banner" hidden>
       <div class="banner-content">
-        <span class="banner-icon" aria-hidden="true">🏥</span>
+        <span class="banner-icon" aria-hidden="true"><svg class="icon"><use href="#i-building"/></svg></span>
         <div>
           <strong id="centerActiveTitle">Centro seleccionado</strong>
           <p id="centerActiveSubtitle">Red de Servicios CCSS</p>
@@ -88,7 +96,7 @@
     <section id="testList" class="test-list" aria-label="Oferta de análisis"></section>
 
     <section id="emptyState" class="empty-state" hidden>
-      <div class="empty-icon" aria-hidden="true">⌕</div>
+      <div class="empty-icon" aria-hidden="true"><svg class="icon"><use href="#i-search"/></svg></div>
       <h2>Sin resultados</h2>
       <p>Pruebe otro nombre, código, muestra, perfil o división.</p>
     </section>
@@ -103,7 +111,7 @@
           <p class="dialog-kicker">Protección local</p>
           <h2 id="pinDialogTitle">Modo administrador</h2>
         </div>
-        <button class="icon-button" type="button" data-close-dialog="pinDialog" aria-label="Cerrar">×</button>
+        <button class="icon-button" type="button" data-close-dialog="pinDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
       <p class="dialog-copy">Ingrese el PIN para editar o restaurar el catálogo. El PIN inicial es <strong>1234</strong>.</p>
       <label for="pinInput">PIN</label>
@@ -122,7 +130,7 @@
         <p class="dialog-kicker">Administración local</p>
         <h2 id="adminDialogTitle">Catálogo y respaldos</h2>
       </div>
-      <button class="icon-button" type="button" data-close-dialog="adminDialog" aria-label="Cerrar">×</button>
+      <button class="icon-button" type="button" data-close-dialog="adminDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
 
     <section class="admin-summary" aria-label="Estado de almacenamiento">
@@ -170,7 +178,7 @@
           <p class="dialog-kicker">Ficha preanalítica</p>
           <h2 id="editorTitle">Nueva prueba</h2>
         </div>
-        <button class="icon-button" type="button" data-close-dialog="editorDialog" aria-label="Cerrar">×</button>
+        <button class="icon-button" type="button" data-close-dialog="editorDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
 
       <div id="editorFields" class="editor-fields"></div>
@@ -191,7 +199,7 @@
         <p class="dialog-kicker">Trazabilidad local</p>
         <h2 id="auditDialogTitle">Historial de cambios</h2>
       </div>
-      <button class="icon-button" type="button" data-close-dialog="auditDialog" aria-label="Cerrar">×</button>
+      <button class="icon-button" type="button" data-close-dialog="auditDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
     <div class="table-wrapper">
       <table>
@@ -209,7 +217,7 @@
         <p class="dialog-kicker">Red de Servicios CCSS</p>
         <h2 id="centerDialogTitle">Seleccionar área, unidad o centro</h2>
       </div>
-      <button class="icon-button" type="button" data-close-dialog="centerDialog" aria-label="Cerrar">×</button>
+      <button class="icon-button" type="button" data-close-dialog="centerDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
     <p class="dialog-copy">Seleccione un establecimiento para consultar sus datos. La autorización de pruebas por centro todavía está en proceso.</p>
     
@@ -242,7 +250,7 @@
           <p class="dialog-kicker">Directorio local</p>
           <h2 id="centerEditorTitle">Agregar área o unidad</h2>
         </div>
-        <button class="icon-button" type="button" data-close-dialog="centerEditorDialog" aria-label="Cerrar">×</button>
+        <button class="icon-button" type="button" data-close-dialog="centerEditorDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
 
       <p class="dialog-copy">Los datos se guardan únicamente en este dispositivo. El código de unidad ejecutora no define permisos de referencia.</p>
