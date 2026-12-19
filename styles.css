@@ -825,3 +825,4 @@ th { position: sticky; top: 0; background: var(--surface-alt); color: var(--mute
 .classification-banner.collapsed p { display: none; }
 .classification-banner.collapsed .banner-icon { font-size: 1.15rem; }
 .test-card:not(.open) .card-details-inner { padding-block: 0; border-top-width: 0; }
+.field-note-admin { color: var(--primary); }

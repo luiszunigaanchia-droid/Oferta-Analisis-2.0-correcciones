@@ -21,6 +21,7 @@
   // SHA-256 del data.json publicado con OFFICIAL_SOURCE_VERSION. Una prueba falla si data.json
   // cambia sin actualizar esta huella; al subir la versión, muévala a PREVIOUS_OFFICIAL_FINGERPRINTS.
   const OFFICIAL_FINGERPRINT = '73b7dbd8a62c1a266b22593dee2373efe111af12bd42a02a5e7f6c35e5f4c1b9';
+  const FETCH_TIMEOUT_MS = 20000;
   const MAX_RECORDS = 5000;
   const MAX_CENTERS = 1000;
   const MAX_AUDIT_RECORDS = 5000;
@@ -228,15 +229,27 @@
     });
   }
 
+  // Con señal débil una descarga puede quedarse esperando sin fallar nunca:
+  // se aborta a los 20 s para que el aviso de catálogo no disponible aparezca.
   async function fetchJson(url, options = {}) {
-    const response = await fetch(url, {
-      cache: options.cache || 'no-store',
-      mode: options.mode || 'cors',
-      credentials: 'omit',
-      headers: { Accept: 'application/json' }
-    });
-    if (!response.ok) throw new Error(`No se pudo descargar el catálogo (${response.status}).`);
-    return response.json();
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), options.timeout || FETCH_TIMEOUT_MS) : 0;
+    try {
+      const response = await fetch(url, {
+        cache: options.cache || 'no-store',
+        mode: options.mode || 'cors',
+        credentials: 'omit',
+        headers: { Accept: 'application/json' },
+        signal: controller ? controller.signal : undefined
+      });
+      if (!response.ok) throw new Error(`No se pudo descargar el catálogo (${response.status}).`);
+      return await response.json();
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error('La descarga del catálogo tardó demasiado; revise la conexión.');
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   async function fetchOfficialCatalog() {
@@ -487,7 +500,9 @@
           const value = plainText(test[key]).split('\n').join('\n  ');
           const mark = incompleteKeys.has(key)
             ? ' [texto incompleto en la fuente]'
-            : completedKeys.has(key) ? ' [final completado con fuentes externas; validar con el laboratorio]' : '';
+            : completedKeys.has(key)
+              ? (options.admin ? ' [final completado; validar con el laboratorio]' : ' [pendiente de validación]')
+              : '';
           return `- ${label}${mark}: ${value}`;
         });
       if (details.length) lines.push('', `[ ${section.title.toUpperCase()} ]`, ...details);

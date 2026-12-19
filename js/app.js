@@ -368,6 +368,12 @@
     });
   }
 
+  const COMPLETED_ORIGIN = {
+    fuente: 'Final completado con fuente externa',
+    ficha: 'Final completado desde el catálogo',
+    redaccion: 'Final completado por redacción técnica'
+  };
+
   function createField(key, label, value, incomplete, completed) {
     const field = document.createElement('div');
     field.className = `field${Catalog.isCriticalValue(key, value) ? ' critical' : ''}`;
@@ -387,12 +393,14 @@
       warning.textContent = 'Texto incompleto en la fuente.';
       field.appendChild(warning);
     } else if (completed) {
+      // Fuera del modo administrador la nota es neutra: el origen del texto
+      // es información de trabajo interno, no de consulta clínica.
       const note = document.createElement('div');
-      note.className = 'field-note';
-      note.textContent = completed.level === 'fuente'
-        ? 'El final de este texto se completó con una fuente externa. Valídelo con el laboratorio.'
-        : 'El final de este texto se completó en revisión técnica. Valídelo con el laboratorio.';
-      if (completed.source) note.title = completed.source;
+      note.className = `field-note${state.admin ? ' field-note-admin' : ''}`;
+      note.textContent = state.admin
+        ? `${COMPLETED_ORIGIN[completed.level] || 'Final completado'}. Pendiente de validación.`
+        : 'Final de texto pendiente de validación por el laboratorio.';
+      if (state.admin && completed.source) note.title = completed.source;
       field.appendChild(note);
     }
     return field;
@@ -942,7 +950,8 @@
     try {
       await copyText(Catalog.formatTestText(test, {
         center: state.selectedCenter,
-        referralPublished: state.referralPublished
+        referralPublished: state.referralPublished,
+        admin: state.admin
       }));
       const original = button.textContent;
       button.textContent = 'Copiado';
@@ -955,7 +964,8 @@
   async function shareTest(test) {
     const text = Catalog.formatTestText(test, {
       center: state.selectedCenter,
-      referralPublished: state.referralPublished
+      referralPublished: state.referralPublished,
+      admin: state.admin
     });
     try {
       if (navigator.share) {
@@ -1063,6 +1073,7 @@
       state.pinAttempts = 0;
       state.admin = true;
       updateCenterSelectorVisibility();
+      DB.pruneAudit?.().catch(() => {});
       closeDialog('pinDialog');
       renderList();
       await updateAdminSummary();
@@ -1430,6 +1441,9 @@
     document.querySelectorAll('dialog').forEach((dialog) => {
       dialog.addEventListener('close', syncDialogBodyState);
       dialog.addEventListener('click', (event) => {
+        // Solo cierra al pulsar el fondo: un clic en un control interno tiene otro
+        // destino, y una activación por teclado llega con detail 0 y coordenadas 0,0.
+        if (event.target !== dialog || event.detail === 0) return;
         const rect = dialog.getBoundingClientRect();
         const outside = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
         if (outside) dialog.close();
