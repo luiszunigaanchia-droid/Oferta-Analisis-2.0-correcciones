@@ -38,3 +38,9 @@ test('activation only deletes older caches of this copy', async () => {
   await activation;
   assert.deepEqual(deleted, ['oferta-correcciones-preanalitica-v0']);
 });
+
+test('el cierre por fondo ignora las activaciones de teclado', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  const handler = source.slice(source.indexOf("dialog.addEventListener('click'"));
+  assert.match(handler.slice(0, 400), /event\.target !== dialog \|\| event\.detail === 0/);
+});

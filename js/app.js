@@ -5,6 +5,7 @@
   const Catalog = window.PreanalyticsCatalog;
 
   const PAGE_SIZE = 40;
+  const DEFAULT_PIN_HINT = '1234';
 
   const state = {
     tests: [],
@@ -38,6 +39,11 @@
   let scrollObserver = null;
 
   const byId = (id) => document.getElementById(id);
+
+  const store = {
+    get(key) { try { return window.localStorage.getItem(key); } catch (_) { return null; } },
+    set(key, value) { try { window.localStorage.setItem(key, value); } catch (_) { /* sin almacenamiento */ } }
+  };
 
   function showToast(message, type = 'info') {
     const container = byId('toastContainer');
@@ -101,15 +107,28 @@
   function updateOnlineStatus() {
     const online = navigator.onLine;
     byId('onlineDot').classList.toggle('offline', !online);
-    const catalog = describeCatalogVersion(state.catalogVersion);
+    const seeded = state.catalogSeededAt ? new Date(state.catalogSeededAt) : null;
+    const seededText = seeded && !Number.isNaN(seeded.getTime())
+      ? `datos del ${seeded.toLocaleDateString('es-CR', { day: 'numeric', month: 'short', year: 'numeric' })}`
+      : describeCatalogVersion(state.catalogVersion);
     byId('onlineText').textContent = online
       ? 'Laboratorio Clínico · Fase preanalítica'
-      : (catalog ? `Sin conexión · ${catalog}` : 'Sin conexión · usando datos guardados');
+      : (seededText ? `Sin conexión · ${seededText}` : 'Sin conexión · usando datos guardados');
   }
 
+  let headerFrame = 0;
   function updateHeaderCompact() {
-    const compact = window.scrollY > 56 || (window.innerHeight < 500 && window.innerWidth > window.innerHeight);
-    byId('appHeader').classList.toggle('compact', compact);
+    if (headerFrame) return;
+    headerFrame = window.requestAnimationFrame(() => {
+      headerFrame = 0;
+      const header = byId('appHeader');
+      const landscape = window.innerHeight < 500 && window.innerWidth > window.innerHeight;
+      const isCompact = header.classList.contains('compact');
+      // Umbrales distintos para compactar y expandir: al encogerse la barra la página sube
+      // y un umbral único hacía que alternara entre ambos estados.
+      const compact = landscape || (isCompact ? window.scrollY > 8 : window.scrollY > 120);
+      if (compact !== isCompact) header.classList.toggle('compact', compact);
+    });
   }
 
   function getDivisions() {
@@ -232,6 +251,24 @@
     if (byId('centerDialog').open) renderCenterList();
   }
 
+  function classificationNoticeKey() {
+    return `classificationCollapsed:${state.referralPublished ? 'pub' : 'proc'}:${(state.classificationStatus?.notaPublicacion || '').length}`;
+  }
+
+  function setClassificationCollapsed(collapsed, remember = true) {
+    const banner = byId('classificationStatusBanner');
+    banner.classList.toggle('collapsed', collapsed);
+    const toggle = byId('classificationToggle');
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.textContent = collapsed ? 'Ver detalle' : 'Ocultar';
+    if (remember) store.set(classificationNoticeKey(), collapsed ? '1' : '0');
+  }
+
+  function updateCenterSelectorVisibility() {
+    const row = byId('centerSelectorRow');
+    if (row) row.hidden = !state.referralPublished && !state.selectedCenter && !state.admin;
+  }
+
   function renderClassificationStatus(overrideText = '') {
     const banner = byId('classificationStatusBanner');
     banner.classList.toggle('published', state.referralPublished);
@@ -241,22 +278,39 @@
     byId('classificationStatusText').textContent = overrideText || (state.referralPublished
       ? 'Las reglas publicadas fueron verificadas y ya pueden consultarse por centro.'
       : state.classificationStatus?.notaPublicacion || 'El catálogo puede consultarse, pero todavía no indica qué pruebas puede referir cada centro.');
+    // Visto una vez, el aviso queda plegado en una línea; vuelve a abrirse si cambia su contenido.
+    const seen = store.get(classificationNoticeKey());
+    setClassificationCollapsed(seen === null ? false : seen === '1', false);
+    if (seen === null) store.set(classificationNoticeKey(), '1');
+    // L: el selector de centro solo filtra cuando la clasificación está publicada.
+    updateCenterSelectorVisibility();
+    invalidateVisible();
   }
 
   /* ── Filtrado dinámico por búsqueda, división y centro de salud CCSS ── */
+  let visibleCache = { key: null, list: [] };
+
+  function invalidateVisible() {
+    visibleCache = { key: null, list: [] };
+  }
+
   function getVisibleTests() {
-    return state.tests
-      .filter((test) => {
-        if (!state.selectedCenter || !state.referralPublished) return true;
-        const authIds = state.selectedCenter.pruebasAutorizadas;
-        if (Array.isArray(authIds)) {
-          const authorized = new Set(authIds.map(String));
-          return authorized.has(String(test.id));
-        }
-        return true;
-      })
-      .filter((test) => Catalog.matchesQuery(test, state.query))
-      .filter((test) => state.division === 'Todas' || Catalog.divisionName(test.division) === state.division);
+    const authIds = state.selectedCenter && state.referralPublished ? state.selectedCenter.pruebasAutorizadas : null;
+    const key = [state.query, state.division, state.selectedCenter?.codigo || '', state.referralPublished, state.tests.length].join('|');
+    if (visibleCache.key === key) return visibleCache.list;
+    const authorized = Array.isArray(authIds) ? new Set(authIds.map(String)) : null;
+    const scored = [];
+    for (const test of state.tests) {
+      if (authorized && !authorized.has(String(test.id))) continue;
+      if (state.division !== 'Todas' && Catalog.divisionName(test.division) !== state.division) continue;
+      const score = Catalog.searchScore(test, state.query);
+      if (score < 0) continue;
+      scored.push([score, test]);
+    }
+    // state.tests ya viene en orden alfabético; el orden estable conserva ese desempate.
+    if (String(state.query || '').trim()) scored.sort((a, b) => b[0] - a[0]);
+    visibleCache = { key, list: scored.map(([, test]) => test) };
+    return visibleCache.list;
   }
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -315,6 +369,13 @@
     });
   }
 
+  const COMPLETED_ORIGIN = {
+    fuente: 'Final completado con fuente externa',
+    ficha: 'Final completado desde el catálogo',
+    redaccion: 'Final completado por redacción técnica',
+    correccion: 'Dato corregido en revisión técnica'
+  };
+
   function createField(key, label, value, incomplete, completed) {
     const field = document.createElement('div');
     field.className = `field${Catalog.isCriticalValue(key, value) ? ' critical' : ''}`;
@@ -334,12 +395,14 @@
       warning.textContent = 'Texto incompleto en la fuente.';
       field.appendChild(warning);
     } else if (completed) {
+      // Fuera del modo administrador la nota es neutra: el origen del texto
+      // es información de trabajo interno, no de consulta clínica.
       const note = document.createElement('div');
-      note.className = 'field-note';
-      note.textContent = completed.level === 'fuente'
-        ? 'El final de este texto se completó con una fuente externa. Valídelo con el laboratorio.'
-        : 'El final de este texto se completó en revisión técnica. Valídelo con el laboratorio.';
-      if (completed.source) note.title = completed.source;
+      note.className = `field-note${state.admin ? ' field-note-admin' : ''}`;
+      note.textContent = state.admin
+        ? `${COMPLETED_ORIGIN[completed.level] || 'Final completado'}. Pendiente de validación.`
+        : 'Final de texto pendiente de validación por el laboratorio.';
+      if (state.admin && completed.source) note.title = completed.source;
       field.appendChild(note);
     }
     return field;
@@ -441,12 +504,12 @@
     toggle.className = 'card-toggle';
     toggle.setAttribute('aria-expanded', String(state.expanded.has(test.id)));
 
-    const main = document.createElement('div');
+    const main = document.createElement('span');
     main.className = 'card-main';
-    const name = document.createElement('h2');
+    const name = document.createElement('span');
     name.className = 'test-name';
     name.textContent = test.nombre;
-    const meta = document.createElement('div');
+    const meta = document.createElement('span');
     meta.className = 'test-meta';
     const division = Catalog.divisionName(test.division);
     if (division) {
@@ -458,6 +521,11 @@
     }
     if (test.codigo_digitacion && !Catalog.isUninformativeValue(test.codigo_digitacion)) {
       meta.appendChild(createTag(test.codigo_digitacion));
+    }
+    if (Catalog.hasPendingValidation?.(test)) {
+      const pending = createTag('Textos por validar', 'pending-tag');
+      pending.title = 'Esta ficha tiene textos que el laboratorio aún debe validar.';
+      meta.appendChild(pending);
     }
 
     const rule = state.rulesById.get(String(test.id));
@@ -497,27 +565,34 @@
     const details = document.createElement('div');
     details.className = 'card-details-inner';
     detailsOuter.appendChild(details);
-    let detailsBuilt = false;
 
-    if (state.expanded.has(test.id)) {
-      buildCardDetails(details, test);
-      detailsBuilt = true;
-    }
+    if (state.expanded.has(test.id)) buildCardDetails(details, test);
 
     toggle.addEventListener('click', () => {
-      if (!detailsBuilt) {
-        buildCardDetails(details, test);
-        detailsBuilt = true;
-      }
-      if (state.expanded.has(test.id)) state.expanded.delete(test.id);
-      else state.expanded.add(test.id);
-      card.classList.toggle('open', state.expanded.has(test.id));
-      toggle.setAttribute('aria-expanded', String(state.expanded.has(test.id)));
+      if (!details.childElementCount) buildCardDetails(details, test);
+      const open = !state.expanded.has(test.id);
+      if (open) state.expanded.add(test.id);
+      else state.expanded.delete(test.id);
+      card.classList.toggle('open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      // Al cerrar se descarta el detalle: se reconstruye al volver a abrir y la
+      // lista no acumula nodos de fichas que ya nadie está leyendo.
+      if (!open) window.setTimeout(() => { if (!card.classList.contains('open')) details.replaceChildren(); }, 220);
       updateExpandButton();
     });
 
-    card.append(toggle, detailsOuter);
+    const heading = document.createElement('h2');
+    heading.className = 'card-heading';
+    heading.appendChild(toggle);
+    card.append(heading, detailsOuter);
     return card;
+  }
+
+  // Libera el detalle de las fichas cerradas antes de añadir una página más.
+  function releaseClosedDetails(list) {
+    for (const inner of list.querySelectorAll('.test-card:not(.open) .card-details-inner')) {
+      if (inner.childElementCount) inner.replaceChildren();
+    }
   }
 
   function setupScrollObserver(list) {
@@ -536,6 +611,7 @@
           const nextBatch = allVisible.slice(state.visibleCount, state.visibleCount + PAGE_SIZE);
           state.visibleCount += nextBatch.length;
 
+          releaseClosedDetails(list);
           const fragment = document.createDocumentFragment();
           for (const test of nextBatch) fragment.appendChild(createTestCard(test));
           list.insertBefore(fragment, sentinel);
@@ -558,7 +634,9 @@
     } else if (state.selectedCenter) {
       byId('resultCount').textContent = `${totalVisible} ${totalVisible === 1 ? 'prueba encontrada' : 'pruebas encontradas'} en el catálogo general · centro seleccionado solo como referencia de directorio`;
     } else {
-      byId('resultCount').textContent = `${totalVisible} ${totalVisible === 1 ? 'prueba encontrada' : 'pruebas encontradas'} · ${state.tests.length} en la base local`;
+      byId('resultCount').textContent = totalVisible === state.tests.length
+        ? `${totalVisible} pruebas`
+        : `${totalVisible} de ${state.tests.length} pruebas`;
     }
   }
 
@@ -679,6 +757,7 @@
 
     byId('selectedCenterLabel').textContent = `${centro.nombre} (${centro.codigo})`;
     byId('clearCenterFilterButton').hidden = false;
+    updateCenterSelectorVisibility();
 
     byId('centerActiveBanner').hidden = false;
     byId('centerActiveTitle').textContent = state.referralPublished
@@ -703,6 +782,7 @@
 
     byId('selectedCenterLabel').textContent = 'Seleccionar área, unidad o centro…';
     byId('clearCenterFilterButton').hidden = true;
+    updateCenterSelectorVisibility();
     byId('centerActiveBanner').hidden = true;
 
     closeDialog('centerDialog');
@@ -857,7 +937,8 @@
     const visible = getVisibleTests();
     const rendered = Math.min(visible.length, state.visibleCount);
     const allOpen = rendered > 0 && visible.slice(0, rendered).every((test) => state.expanded.has(test.id));
-    byId('expandAllButton').textContent = allOpen ? 'Contraer visibles' : 'Expandir visibles';
+    byId('expandAllButton').textContent = allOpen ? 'Contraer' : 'Expandir';
+    byId('expandAllButton').setAttribute('aria-label', allOpen ? 'Contraer las fichas visibles' : 'Expandir las fichas visibles');
     byId('expandAllButton').disabled = rendered === 0;
   }
 
@@ -881,7 +962,8 @@
     try {
       await copyText(Catalog.formatTestText(test, {
         center: state.selectedCenter,
-        referralPublished: state.referralPublished
+        referralPublished: state.referralPublished,
+        admin: state.admin
       }));
       const original = button.textContent;
       button.textContent = 'Copiado';
@@ -894,7 +976,8 @@
   async function shareTest(test) {
     const text = Catalog.formatTestText(test, {
       center: state.selectedCenter,
-      referralPublished: state.referralPublished
+      referralPublished: state.referralPublished,
+      admin: state.admin
     });
     try {
       if (navigator.share) {
@@ -918,13 +1001,17 @@
   async function refreshData() {
     state.tests = await DB.getAllTests();
     state.catalogVersion = await DB.getMeta('catalog_source_version');
+    state.catalogSeededAt = await DB.getMeta('seeded_at');
     updateOnlineStatus();
 
     state.tests.sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }));
 
     for (const test of state.tests) {
       test._searchIndex = Catalog.buildSearchIndex(test);
+      test._searchName = Catalog.normalizeSearch(test.nombre);
+      test._searchCode = Catalog.normalizeSearch(test.codigo_digitacion);
     }
+    invalidateVisible();
 
     renderDivisions();
     renderList();
@@ -970,6 +1057,7 @@
   async function handlePinSubmit(event) {
     event.preventDefault();
     const now = Date.now();
+    state.blockedUntil = Math.max(state.blockedUntil, Number(store.get('pinBlockedUntil')) || 0);
     if (state.blockedUntil > now) {
       const seconds = Math.ceil((state.blockedUntil - now) / 1000);
       byId('pinError').textContent = `Demasiados intentos. Espere ${seconds} segundos.`;
@@ -986,6 +1074,7 @@
         if (state.pinAttempts >= 5) {
           state.pinAttempts = 0;
           state.blockedUntil = Date.now() + 30000;
+          store.set('pinBlockedUntil', String(state.blockedUntil));
           byId('pinError').textContent = 'Demasiados intentos. Espere 30 segundos.';
         } else {
           byId('pinError').textContent = 'PIN incorrecto.';
@@ -994,11 +1083,15 @@
         return;
       }
       state.pinAttempts = 0;
-      state.admin = true;
       closeDialog('pinDialog');
-      renderList();
-      await updateAdminSummary();
-      openDialog('adminDialog');
+      // Con el PIN de fábrica no se entra: primero hay que definir uno propio.
+      if (await DB.isDefaultPin()) {
+        byId('pinSetupError').hidden = true;
+        byId('pinSetupForm').reset();
+        openDialog('pinSetupDialog', 'pinSetupInput');
+        return;
+      }
+      await enterAdminMode();
     } catch (error) {
       showToast(error.message || 'No se pudo verificar el PIN.', 'error');
     } finally {
@@ -1215,6 +1308,40 @@
     byId('auditEmpty').hidden = rows.length !== 0;
   }
 
+  async function enterAdminMode() {
+    state.admin = true;
+    updateCenterSelectorVisibility();
+    DB.pruneAudit?.().catch(() => {});
+    renderList();
+    await updateAdminSummary();
+    openDialog('adminDialog');
+  }
+
+  async function handlePinSetup(event) {
+    event.preventDefault();
+    const value = byId('pinSetupInput').value;
+    const error = byId('pinSetupError');
+    if (value === DEFAULT_PIN_HINT) {
+      error.textContent = 'Elija un PIN distinto del inicial.';
+      error.hidden = false;
+      return;
+    }
+    if (value !== byId('pinSetupRepeat').value) {
+      error.textContent = 'Los dos PIN no coinciden.';
+      error.hidden = false;
+      return;
+    }
+    try {
+      await DB.setPin(value);
+      closeDialog('pinSetupDialog');
+      showToast('PIN actualizado.', 'success');
+      await enterAdminMode();
+    } catch (err) {
+      error.textContent = err.message || 'No se pudo guardar el PIN.';
+      error.hidden = false;
+    }
+  }
+
   async function changePin(event) {
     event.preventDefault();
     try {
@@ -1266,6 +1393,11 @@
           if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdateBanner(registration);
         });
       });
+      const checkForUpdate = () => registration.update().catch(() => {});
+      window.setInterval(checkForUpdate, 60 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkForUpdate();
+      });
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (state.updateRequested) window.location.reload();
       });
@@ -1301,6 +1433,9 @@
     });
     byId('retryCatalogButton').addEventListener('click', ensureCatalog);
     byId('adminButton').addEventListener('click', openAdmin);
+    byId('classificationToggle').addEventListener('click', () => {
+      setClassificationCollapsed(!byId('classificationStatusBanner').classList.contains('collapsed'));
+    });
     byId('pinForm').addEventListener('submit', handlePinSubmit);
     byId('newTestButton').addEventListener('click', () => openEditor());
     byId('manageCentersButton').addEventListener('click', () => {
@@ -1341,8 +1476,10 @@
     byId('deleteCenterButton').addEventListener('click', deleteCurrentCenter);
 
     byId('changePinForm').addEventListener('submit', changePin);
+    byId('pinSetupForm').addEventListener('submit', handlePinSetup);
     byId('lockAdminButton').addEventListener('click', () => {
       state.admin = false;
+      updateCenterSelectorVisibility();
       closeDialog('adminDialog');
       renderList();
       showToast('Modo administrador cerrado.');
@@ -1353,6 +1490,9 @@
     document.querySelectorAll('dialog').forEach((dialog) => {
       dialog.addEventListener('close', syncDialogBodyState);
       dialog.addEventListener('click', (event) => {
+        // Solo cierra al pulsar el fondo: un clic en un control interno tiene otro
+        // destino, y una activación por teclado llega con detail 0 y coordenadas 0,0.
+        if (event.target !== dialog || event.detail === 0) return;
         const rect = dialog.getBoundingClientRect();
         const outside = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
         if (outside) dialog.close();

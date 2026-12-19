@@ -2,7 +2,7 @@
 
 (function exposeCatalog(global) {
   // Suba esta versión cada vez que cambie data.json.
-  const OFFICIAL_SOURCE_VERSION = 'ago2026-v2.4';
+  const OFFICIAL_SOURCE_VERSION = 'ago2026-v2.5';
   const OFFICIAL_SOURCE_LABEL = 'Catálogo Oferta Análisis HSJD (Versión Depurada)';
   // La versión en la URL evita que la caché del service worker entregue el archivo anterior.
   const OFFICIAL_SOURCE_URL = `./data.json?v=${OFFICIAL_SOURCE_VERSION}`;
@@ -12,11 +12,16 @@
     'ago2026-v2.1': '2b3a32aeed33dcbe0c9594d5954f4f68e3aff89abe9a1e3d1c50459cd87f3ead',
     'ago2026-v2.2': '7e1df5a5f2da824d28327c740637822231d2b1a6c9c34f13b80b881ea304eda0',
     // La v2.3 se publicó dos veces con el mismo nombre (c838e82 y 4f72662).
+    'ago2026-v2.4': '8bddf744db5ba482a26acf79e98510b18855cb62ea75f2958abcccef688ae7c4',
     'ago2026-v2.3': [
       '32ea0c1b638c3448f5852f913d4c9fc3e89f86439934292132782ab51ac41d0f',
       'd894d989c0308b99200f76967d9c8879b387954c7146a647b5a09c691b5a08be'
     ]
   });
+  // SHA-256 del data.json publicado con OFFICIAL_SOURCE_VERSION. Una prueba falla si data.json
+  // cambia sin actualizar esta huella; al subir la versión, muévala a PREVIOUS_OFFICIAL_FINGERPRINTS.
+  const OFFICIAL_FINGERPRINT = '13edc19318de9ea93e23e9be71cf121b99fc5226037fe3c10460fb2611216584';
+  const FETCH_TIMEOUT_MS = 20000;
   const MAX_RECORDS = 5000;
   const MAX_CENTERS = 1000;
   const MAX_AUDIT_RECORDS = 5000;
@@ -224,21 +229,32 @@
     });
   }
 
+  // Con señal débil una descarga puede quedarse esperando sin fallar nunca:
+  // se aborta a los 20 s para que el aviso de catálogo no disponible aparezca.
   async function fetchJson(url, options = {}) {
-    const response = await fetch(url, {
-      cache: options.cache || 'no-store',
-      mode: options.mode || 'cors',
-      credentials: 'omit',
-      headers: { Accept: 'application/json' }
-    });
-    if (!response.ok) throw new Error(`No se pudo descargar el catálogo (${response.status}).`);
-    return response.json();
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), options.timeout || FETCH_TIMEOUT_MS) : 0;
+    try {
+      const response = await fetch(url, {
+        cache: options.cache || 'no-store',
+        mode: options.mode || 'cors',
+        credentials: 'omit',
+        headers: { Accept: 'application/json' },
+        signal: controller ? controller.signal : undefined
+      });
+      if (!response.ok) throw new Error(`No se pudo descargar el catálogo (${response.status}).`);
+      return await response.json();
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error('La descarga del catálogo tardó demasiado; revise la conexión.');
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   async function fetchOfficialCatalog() {
     const sources = [
-      { url: OFFICIAL_SOURCE_URL, label: 'data.json local', mode: 'same-origin' },
-      { url: OFFICIAL_SOURCE_URL, label: OFFICIAL_SOURCE_LABEL, mode: 'cors' }
+      { url: OFFICIAL_SOURCE_URL, label: OFFICIAL_SOURCE_LABEL, mode: 'same-origin' }
     ];
     let lastError = null;
 
@@ -307,7 +323,7 @@
     }
     const catalog = await fetchOfficialCatalog();
     await database.replaceTests(catalog.tests, {
-      action: count > 0 ? 'actualización de versión' : 'carga inicial',
+      action: 'carga inicial',
       summary: `Catálogo sincronizado a ${catalog.sourceVersion} con ${catalog.tests.length} pruebas.`,
       source: catalog.sourceLabel,
       meta: {
@@ -342,8 +358,8 @@
     };
   }
 
-  function normalizeSearch(value) {
-    return cleanText(value, 500)
+  function normalizeSearch(value, maxLength = 500) {
+    return cleanText(value, maxLength)
       .toLocaleLowerCase('es')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -351,7 +367,37 @@
   }
 
   function buildSearchIndex(test) {
-    return FIELD_KEYS.map((key) => normalizeSearch(test[key])).join(' ');
+    return FIELD_KEYS.map((key) => normalizeSearch(test[key], MAX_FIELD_LENGTH)).join(' ');
+  }
+
+  function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  // Puntaje de relevancia: -1 si no coincide. Prioriza código exacto y nombre.
+  // Las búsquedas de 1 o 2 caracteres solo miran nombre y código.
+  function searchScore(test, query) {
+    const normalized = normalizeSearch(query);
+    if (!normalized) return 0;
+    const terms = normalized.split(' ').filter(Boolean);
+    const name = test._searchName ?? normalizeSearch(test.nombre);
+    const code = test._searchCode ?? normalizeSearch(test.codigo_digitacion);
+    const index = test._searchIndex ?? buildSearchIndex(test);
+    const short = normalized.replace(/\s/g, '').length <= 2;
+    let score = 0;
+    for (const term of terms) {
+      let points = -1;
+      if (code && code === term) points = 100;
+      else if (name.startsWith(term)) points = 80;
+      else if (new RegExp(`(^|[^a-z0-9])${escapeRegExp(term)}`).test(name)) points = 60;
+      else if (name.includes(term)) points = 40;
+      else if (!short && code.includes(term)) points = 35;
+      else if (!short && index.includes(term)) points = 10;
+      if (points < 0) return -1;
+      score += points;
+    }
+    if (name === normalized) score += 200;
+    return score;
   }
 
   function matchesQuery(test, query) {
@@ -434,11 +480,21 @@
     return entries.map(([key, level, source]) => ({ key, level, source, label: FIELD_LABELS.get(key) || key }));
   }
 
+  // La ficha lleva textos que el laboratorio todavía debe validar.
+  function hasPendingValidation(test) {
+    return incompleteFields(test).length > 0 || completedFields(test).length > 0;
+  }
+
   function formatTestText(test, options = {}) {
     const incomplete = incompleteFields(test);
     const incompleteKeys = new Set(incomplete.map((field) => field.key));
-    const completedKeys = new Set(completedFields(test).map((field) => field.key));
+    const completed = completedFields(test);
+    const completedKeys = new Set(completed.map((field) => field.key));
+    const correctedKeys = new Set(completed.filter((field) => field.level === 'correccion').map((field) => field.key));
     const lines = [`PRUEBA: ${test.nombre}`];
+    if (hasPendingValidation(test)) {
+      lines.push('AVISO: esta ficha contiene textos pendientes de validación por el laboratorio.');
+    }
     if (options.center) {
       lines.push(`Centro seleccionado: ${options.center.nombre} (${options.center.codigo})`);
       if (options.center.unidadEjecutora) lines.push(`Unidad ejecutora: ${options.center.unidadEjecutora}`);
@@ -454,7 +510,11 @@
           const value = plainText(test[key]).split('\n').join('\n  ');
           const mark = incompleteKeys.has(key)
             ? ' [texto incompleto en la fuente]'
-            : completedKeys.has(key) ? ' [final completado con fuentes externas; validar con el laboratorio]' : '';
+            : completedKeys.has(key)
+              ? (options.admin
+                ? (correctedKeys.has(key) ? ' [dato corregido; validar con el laboratorio]' : ' [final completado; validar con el laboratorio]')
+                : ' [pendiente de validación]')
+              : '';
           return `- ${label}${mark}: ${value}`;
         });
       if (details.length) lines.push('', `[ ${section.title.toUpperCase()} ]`, ...details);
@@ -534,6 +594,7 @@
 
   global.PreanalyticsCatalog = Object.freeze({
     OFFICIAL_SOURCE_VERSION,
+    OFFICIAL_FINGERPRINT,
     OFFICIAL_SOURCE_LABEL,
     OFFICIAL_SOURCE_URL,
     SECTIONS,
@@ -554,11 +615,13 @@
     seedIfEmpty,
     catalogFingerprint,
     incompleteFields,
+    hasPendingValidation,
     completedFields,
     parseBackupPayload,
     normalizeSearch,
     buildSearchIndex,
     matchesQuery,
+    searchScore,
     divisionName,
     divisionColor,
     hexToRgba,

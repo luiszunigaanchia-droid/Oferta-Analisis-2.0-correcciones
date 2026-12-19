@@ -10,6 +10,7 @@
   const STORE_META = 'meta';
   const STORE_AUDIT = 'audit';
   const DEFAULT_PIN = '1234';
+  const MAX_AUDIT_ENTRIES = 2000;
   const PIN_ITERATIONS = 120000;
   const SYNC_CHANNEL = 'ofertanalisis-correcciones-sync';
 
@@ -194,13 +195,46 @@
     return list;
   }
 
+  // Recorre el índice createdAt de más reciente a más antiguo y lee solo los
+  // registros pedidos, en lugar de cargar todo el historial en memoria.
   async function getAudit(limit = 250) {
+    const wanted = Math.max(1, Number(limit) || 250);
     const db = await openDB();
-    const tx = db.transaction(STORE_AUDIT, 'readonly');
-    const all = await requestToPromise(tx.objectStore(STORE_AUDIT).getAll());
-    return all
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
-      .slice(0, Math.max(1, Number(limit) || 250));
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_AUDIT, 'readonly');
+      const rows = [];
+      const request = tx.objectStore(STORE_AUDIT).index('createdAt').openCursor(null, 'prev');
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor || rows.length >= wanted) return resolve(rows);
+        rows.push(cursor.value);
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error || new Error('No se pudo leer el historial local.'));
+    });
+  }
+
+  // El historial crece con cada cambio: conserva los más recientes y borra el resto.
+  async function pruneAudit(max = MAX_AUDIT_ENTRIES) {
+    const keep = Math.max(100, Number(max) || MAX_AUDIT_ENTRIES);
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_AUDIT, 'readwrite');
+      const store = tx.objectStore(STORE_AUDIT);
+      const request = store.index('createdAt').openCursor(null, 'prev');
+      let seen = 0;
+      let removed = 0;
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        seen += 1;
+        if (seen > keep) { cursor.delete(); removed += 1; }
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error || new Error('No se pudo depurar el historial local.'));
+      tx.oncomplete = () => resolve(removed);
+      tx.onabort = () => reject(tx.error || new Error('No se pudo depurar el historial local.'));
+    });
   }
 
   async function exportBackup() {
@@ -269,9 +303,19 @@
     await runTransaction([STORE_META, STORE_AUDIT], 'readwrite', ({ meta, audit }) => {
       meta.put({ key: 'pin_salt', value: saltBase64 });
       meta.put({ key: 'pin_hash', value: hash });
+      meta.put({ key: 'pin_is_default', value: clean === DEFAULT_PIN });
       meta.delete('pin');
       audit.put(createAudit('PIN', 'PIN administrativo actualizado.'));
     });
+  }
+
+  // true mientras el dispositivo siga usando el PIN inicial de fábrica.
+  async function isDefaultPin() {
+    const [flag, hash, salt] = await Promise.all([getMeta('pin_is_default'), getMeta('pin_hash'), getMeta('pin_salt')]);
+    if (flag !== null) return Boolean(flag);
+    if (hash && salt) return (await derivePinHash(DEFAULT_PIN, salt)) === hash;
+    const legacyPin = await getMeta('pin');
+    return String(legacyPin || DEFAULT_PIN) === DEFAULT_PIN;
   }
 
   async function verifyPin(pin) {
@@ -337,10 +381,12 @@
     deleteCenter,
     replaceTests,
     getAudit,
+    pruneAudit,
     exportBackup,
     importBackup,
     verifyPin,
     setPin,
+    isDefaultPin,
     recordBackup,
     onChange
   });

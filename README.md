@@ -9,7 +9,7 @@ Aplicación Web Progresiva (PWA) de alta fidelidad para la consulta ágil y 100%
 - **Directorio de centros y unidades ejecutoras**: Permite seleccionar establecimientos y agregar áreas o unidades locales.
 - **Clasificación protegida**: Mientras la revisión de jefaturas esté en proceso, la aplicación no presenta borradores como autorizaciones oficiales.
 - **Depuración Clínica**: Omite automáticamente textos genéricos y no informativos (*"Sin indicación"*, *"Flebotomía sin indicación"*).
-- **Modo Administrador**: Permite edición local, respaldo y restauración mediante PIN (por defecto: `1234`).
+- **Modo Administrador**: Permite edición local, respaldo y restauración mediante PIN. En el primer ingreso la aplicación obliga a definir un PIN propio en el dispositivo.
 
 ## Instrucciones para Publicar en GitHub Pages
 
