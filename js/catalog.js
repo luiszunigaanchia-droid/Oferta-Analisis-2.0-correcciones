@@ -2,7 +2,7 @@
 
 (function exposeCatalog(global) {
   // Suba esta versión cada vez que cambie data.json.
-  const OFFICIAL_SOURCE_VERSION = 'ago2026-v2.4';
+  const OFFICIAL_SOURCE_VERSION = 'ago2026-v2.5';
   const OFFICIAL_SOURCE_LABEL = 'Catálogo Oferta Análisis HSJD (Versión Depurada)';
   // La versión en la URL evita que la caché del service worker entregue el archivo anterior.
   const OFFICIAL_SOURCE_URL = `./data.json?v=${OFFICIAL_SOURCE_VERSION}`;
@@ -12,6 +12,7 @@
     'ago2026-v2.1': '2b3a32aeed33dcbe0c9594d5954f4f68e3aff89abe9a1e3d1c50459cd87f3ead',
     'ago2026-v2.2': '7e1df5a5f2da824d28327c740637822231d2b1a6c9c34f13b80b881ea304eda0',
     // La v2.3 se publicó dos veces con el mismo nombre (c838e82 y 4f72662).
+    'ago2026-v2.4': '8bddf744db5ba482a26acf79e98510b18855cb62ea75f2958abcccef688ae7c4',
     'ago2026-v2.3': [
       '32ea0c1b638c3448f5852f913d4c9fc3e89f86439934292132782ab51ac41d0f',
       'd894d989c0308b99200f76967d9c8879b387954c7146a647b5a09c691b5a08be'
@@ -19,7 +20,7 @@
   });
   // SHA-256 del data.json publicado con OFFICIAL_SOURCE_VERSION. Una prueba falla si data.json
   // cambia sin actualizar esta huella; al subir la versión, muévala a PREVIOUS_OFFICIAL_FINGERPRINTS.
-  const OFFICIAL_FINGERPRINT = '8bddf744db5ba482a26acf79e98510b18855cb62ea75f2958abcccef688ae7c4';
+  const OFFICIAL_FINGERPRINT = '73b7dbd8a62c1a266b22593dee2373efe111af12bd42a02a5e7f6c35e5f4c1b9';
   const MAX_RECORDS = 5000;
   const MAX_CENTERS = 1000;
   const MAX_AUDIT_RECORDS = 5000;

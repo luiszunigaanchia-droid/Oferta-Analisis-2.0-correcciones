@@ -61,7 +61,7 @@ test('every cut field is either still marked incomplete or recorded as completed
     }
   }
   assert.equal(pending + done, listed);
-  assert.equal(done, 222);
+  assert.equal(done, 247);
   for (const [id, entries] of Object.entries(completed)) {
     for (const [key, level] of entries) {
       assert.ok((incomplete[id] || []).some(([cut]) => cut === key), `${id} ${key} no estaba cortado`);
@@ -126,7 +126,7 @@ test('keeps unit and character notation consistent', () => {
 
 test('marks incomplete fields in copied text, strips bold markers and drops the mark once the field is completed', () => {
   const { Catalog } = loadCatalog();
-  const record = Catalog.normalizeCatalog(data).find((item) => item.id === 99);
+  const record = Catalog.normalizeCatalog(data).find((item) => item.id === 299);
   const text = Catalog.formatTestText(record);
   assert.match(text, /\[texto incompleto en la fuente\]/);
   assert.ok(!text.includes('**'));
