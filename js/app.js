@@ -90,10 +90,21 @@
     return Number.isNaN(date.getTime()) ? String(value || '') : date.toLocaleString('es-CR', { dateStyle: 'short', timeStyle: 'short' });
   }
 
+  const MONTHS_ES = { ene: 'enero', feb: 'febrero', mar: 'marzo', abr: 'abril', may: 'mayo', jun: 'junio', jul: 'julio', ago: 'agosto', sep: 'setiembre', set: 'setiembre', oct: 'octubre', nov: 'noviembre', dic: 'diciembre' };
+
+  function describeCatalogVersion(version) {
+    const match = /^([a-z]{3})(\d{4})-(v[\d.]+)$/i.exec(String(version || ''));
+    if (!match || !MONTHS_ES[match[1].toLowerCase()]) return '';
+    return `catálogo ${match[1].toLowerCase()} ${match[2]} ${match[3]}`;
+  }
+
   function updateOnlineStatus() {
     const online = navigator.onLine;
     byId('onlineDot').classList.toggle('offline', !online);
-    byId('onlineText').textContent = online ? 'Laboratorio Clínico · Fase preanalítica' : 'Trabajando sin conexión';
+    const catalog = describeCatalogVersion(state.catalogVersion);
+    byId('onlineText').textContent = online
+      ? 'Laboratorio Clínico · Fase preanalítica'
+      : (catalog ? `Sin conexión · ${catalog}` : 'Sin conexión · usando datos guardados');
   }
 
   function updateHeaderCompact() {
@@ -472,8 +483,11 @@
     chevron.appendChild(createIcon('chevron'));
     toggle.append(main, chevron);
 
+    const detailsOuter = document.createElement('div');
+    detailsOuter.className = 'card-details';
     const details = document.createElement('div');
-    details.className = 'card-details';
+    details.className = 'card-details-inner';
+    detailsOuter.appendChild(details);
     let detailsBuilt = false;
 
     if (state.expanded.has(test.id)) {
@@ -493,7 +507,7 @@
       updateExpandButton();
     });
 
-    card.append(toggle, details);
+    card.append(toggle, detailsOuter);
     return card;
   }
 
@@ -800,6 +814,20 @@
     }
   }
 
+  function updateEmptyState() {
+    const query = String(state.query || '').trim();
+    const title = byId('emptyStateTitle');
+    const text = byId('emptyStateText');
+    if (!title || !text) return;
+    if (query) {
+      title.textContent = `No hay análisis para «${query.slice(0, 60)}»`;
+      text.textContent = 'Pruebe con el código de digitación, otro nombre del análisis o el tipo de muestra.';
+    } else {
+      title.textContent = 'No hay análisis con estos filtros';
+      text.textContent = 'Elija «Todas» en las divisiones o quite la selección de centro.';
+    }
+  }
+
   function renderList() {
     const list = byId('testList');
     const allVisible = getVisibleTests();
@@ -807,6 +835,7 @@
 
     list.replaceChildren(...page.map(createTestCard));
     byId('emptyState').hidden = allVisible.length !== 0 || state.tests.length === 0;
+    if (allVisible.length === 0) updateEmptyState();
     updateResultCount(allVisible.length);
     updateExpandButton();
 
@@ -879,6 +908,8 @@
 
   async function refreshData() {
     state.tests = await DB.getAllTests();
+    state.catalogVersion = await DB.getMeta('catalog_source_version');
+    updateOnlineStatus();
 
     state.tests.sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }));
 
@@ -901,7 +932,7 @@
     try {
       const result = await Catalog.seedIfEmpty(DB);
       if (result.seeded) showToast(`Catálogo inicial cargado: ${result.count} pruebas.`, 'success');
-      if (result.autoUpdated) showToast('Catálogo actualizado.', 'success');
+      if (result.autoUpdated) showToast(`Catálogo actualizado${result.count ? ` (${result.count} análisis)` : ''}.`, 'success');
       if (result.updateAvailable) {
         state.catalogUpdateAvailable = true;
         setCatalogNotice('Nueva versión oficial disponible', 'Hay un catálogo más reciente que este dispositivo aún no tiene. Sus datos locales no se modificaron. Con conexión, cierre y vuelva a abrir la app; si el aviso continúa, desde Administración exporte un respaldo y restaure el catálogo oficial.');
@@ -1055,7 +1086,7 @@
       await DB.upsertTest(record, existing ? 'actualización' : 'creación');
       closeDialog('editorDialog');
       await refreshData();
-      showToast(existing ? 'Prueba actualizada.' : 'Prueba creada.', 'success');
+      showToast(`«${record.nombre || 'Prueba'}» ${existing ? 'actualizada' : 'creada'}.`, 'success');
     } catch (error) {
       showToast(error.message || 'No se pudo guardar la prueba.', 'error');
     } finally {
@@ -1072,7 +1103,7 @@
       state.expanded.delete(test.id);
       closeDialog('editorDialog');
       await refreshData();
-      showToast('Prueba eliminada.', 'success');
+      showToast(`«${test.nombre}» eliminada.`, 'success');
     } catch (error) {
       showToast(error.message || 'No se pudo eliminar la prueba.', 'error');
     }
@@ -1084,7 +1115,7 @@
       downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `preanalitica-respaldo-${localDateStamp()}.json`);
       await DB.recordBackup();
       await updateAdminSummary();
-      showToast('Respaldo JSON generado.', 'success');
+      showToast(`Respaldo guardado (${payload.tests?.length ?? state.tests.length} análisis).`, 'success');
     } catch (error) {
       showToast(error.message || 'No se pudo exportar el respaldo.', 'error');
     }
@@ -1100,7 +1131,7 @@
     state.expanded.clear();
     await refreshData();
     await refreshCenterDirectory();
-    showToast('Respaldo importado correctamente.', 'success');
+    showToast(`Respaldo importado (${parsed.tests.length} análisis, ${parsed.centers.length} áreas o unidades).`, 'success');
   }
 
   async function restoreOfficialCatalog() {
@@ -1134,7 +1165,7 @@
     try {
       const csv = Catalog.catalogToCsv(state.tests);
       downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `preanalitica-catalogo-${localDateStamp()}.csv`);
-      showToast('Catálogo CSV generado.', 'success');
+      showToast(`CSV generado (${state.tests.length} análisis).`, 'success');
     } catch (error) {
       showToast(error.message || 'No se pudo generar el CSV.', 'error');
     }
