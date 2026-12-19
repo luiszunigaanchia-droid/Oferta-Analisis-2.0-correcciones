@@ -570,6 +570,7 @@ th { position: sticky; top: 0; background: var(--surface-alt); color: var(--mute
   border-left: 4px solid var(--warning-strong);
 }
 .condition-title { font-weight: 700; font-size: 0.78rem; color: var(--warning); margin-bottom: 2px; }
+.field-note { margin-top: 3px; font-size: 0.74rem; color: var(--muted); }
 .field-warning { margin-top: 3px; font-size: 0.74rem; font-style: italic; color: var(--muted); }
 .condition-body { font-size: 0.84rem; color: var(--warning-ink); }
 

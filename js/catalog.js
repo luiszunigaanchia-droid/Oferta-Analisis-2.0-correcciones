@@ -2,7 +2,7 @@
 
 (function exposeCatalog(global) {
   // Suba esta versión cada vez que cambie data.json.
-  const OFFICIAL_SOURCE_VERSION = 'ago2026-v2.3';
+  const OFFICIAL_SOURCE_VERSION = 'ago2026-v2.4';
   const OFFICIAL_SOURCE_LABEL = 'Catálogo Oferta Análisis HSJD (Versión Depurada)';
   // La versión en la URL evita que la caché del service worker entregue el archivo anterior.
   const OFFICIAL_SOURCE_URL = `./data.json?v=${OFFICIAL_SOURCE_VERSION}`;
@@ -10,7 +10,12 @@
   // Una base local idéntica no tiene cambios propios y puede actualizarse sin perder datos.
   const PREVIOUS_OFFICIAL_FINGERPRINTS = Object.freeze({
     'ago2026-v2.1': '2b3a32aeed33dcbe0c9594d5954f4f68e3aff89abe9a1e3d1c50459cd87f3ead',
-    'ago2026-v2.2': '7e1df5a5f2da824d28327c740637822231d2b1a6c9c34f13b80b881ea304eda0'
+    'ago2026-v2.2': '7e1df5a5f2da824d28327c740637822231d2b1a6c9c34f13b80b881ea304eda0',
+    // La v2.3 se publicó dos veces con el mismo nombre (c838e82 y 4f72662).
+    'ago2026-v2.3': [
+      '32ea0c1b638c3448f5852f913d4c9fc3e89f86439934292132782ab51ac41d0f',
+      'd894d989c0308b99200f76967d9c8879b387954c7146a647b5a09c691b5a08be'
+    ]
   });
   const MAX_RECORDS = 5000;
   const MAX_CENTERS = 1000;
@@ -261,14 +266,15 @@
 
   // Devuelve la cantidad de pruebas si actualizó, o 0 si dejó la base local como estaba.
   async function updateUntouchedCatalog(database, storedVersion) {
-    const previous = PREVIOUS_OFFICIAL_FINGERPRINTS[storedVersion];
-    if (!previous) return 0;
+    const known = PREVIOUS_OFFICIAL_FINGERPRINTS[storedVersion];
+    if (!known) return 0;
+    const previous = new Set(Array.isArray(known) ? known : [known]);
     try {
-      const isUntouched = async () => (await catalogFingerprint(await database.getAllTests())) === previous;
+      const isUntouched = async () => previous.has(await catalogFingerprint(await database.getAllTests()));
       if (!(await isUntouched())) return 0;
       const catalog = await fetchOfficialCatalog();
       // Si el servidor o una caché aún entregan el archivo anterior, no se marca como actualizado.
-      if ((await catalogFingerprint(catalog.tests)) === previous) return 0;
+      if (previous.has(await catalogFingerprint(catalog.tests))) return 0;
       // Segunda comprobación: otra pestaña pudo editar mientras se descargaba.
       if (!(await isUntouched())) return 0;
       await database.replaceTests(catalog.tests, {
@@ -423,9 +429,15 @@
       .map(([key]) => ({ key, label: FIELD_LABELS.get(key) || key }));
   }
 
+  function completedFields(test) {
+    const entries = global.PreanalyticsCompletedTexts?.[String(test?.id)] || [];
+    return entries.map(([key, level, source]) => ({ key, level, source, label: FIELD_LABELS.get(key) || key }));
+  }
+
   function formatTestText(test, options = {}) {
     const incomplete = incompleteFields(test);
     const incompleteKeys = new Set(incomplete.map((field) => field.key));
+    const completedKeys = new Set(completedFields(test).map((field) => field.key));
     const lines = [`PRUEBA: ${test.nombre}`];
     if (options.center) {
       lines.push(`Centro seleccionado: ${options.center.nombre} (${options.center.codigo})`);
@@ -440,7 +452,9 @@
         .filter(([key]) => cleanText(test[key]) && !isUninformativeValue(test[key]))
         .map(([key, label]) => {
           const value = plainText(test[key]).split('\n').join('\n  ');
-          const mark = incompleteKeys.has(key) ? ' [texto incompleto en la fuente]' : '';
+          const mark = incompleteKeys.has(key)
+            ? ' [texto incompleto en la fuente]'
+            : completedKeys.has(key) ? ' [final completado con fuentes externas; validar con el laboratorio]' : '';
           return `- ${label}${mark}: ${value}`;
         });
       if (details.length) lines.push('', `[ ${section.title.toUpperCase()} ]`, ...details);
@@ -540,6 +554,7 @@
     seedIfEmpty,
     catalogFingerprint,
     incompleteFields,
+    completedFields,
     parseBackupPayload,
     normalizeSearch,
     buildSearchIndex,

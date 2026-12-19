@@ -1,7 +1,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'oferta-correcciones-preanalitica-';
-const CACHE_NAME = `${CACHE_PREFIX}v7.2.0`;
+const CACHE_NAME = `${CACHE_PREFIX}v7.3.0`;
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
 const APP_SHELL = [
   './',
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './manifest.json',
   './js/db.js',
   './js/textos-incompletos.js',
+  './js/textos-completados.js',
   './js/catalog.js',
   './js/app.js',
   './fonts/atkinson-hyperlegible-next-latin-400-normal.woff2',
