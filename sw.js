@@ -1,7 +1,8 @@
 'use strict';
 
 const CACHE_PREFIX = 'oferta-correcciones-preanalitica-';
-const CACHE_NAME = `${CACHE_PREFIX}v7.3.0`;
+const CACHE_NAME = `${CACHE_PREFIX}v7.4.0`;
+const NAVIGATION_TIMEOUT_MS = 3000;
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
 const APP_SHELL = [
   './',
@@ -54,22 +55,33 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || !url.pathname.startsWith(SCOPE_PATH)) return;
 
   if (request.mode === 'navigate') {
+    const indexUrl = new URL('./index.html', self.registration.scope).toString();
+    const network = fetch(request).then(async (response) => {
+      if (response.ok) {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put(indexUrl, response.clone());
+      }
+      return response;
+    });
+    event.waitUntil(network.catch(() => null));
     event.respondWith((async () => {
+      const fromCache = async () => (await caches.match(request)) || (await caches.match(indexUrl));
+      // Con señal débil la red puede no responder ni fallar: tras 3 s se usa la copia guardada.
+      const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NAVIGATION_TIMEOUT_MS));
       try {
-        const response = await fetch(request);
-        if (response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(new URL('./index.html', self.registration.scope).toString(), response.clone());
-        }
-        return response;
+        const response = await Promise.race([network, timeout]);
+        if (response) return response;
+        const cached = await fromCache();
+        return cached || (await network);
       } catch (_) {
-        return (await caches.match(request)) ||
-          (await caches.match(new URL('./index.html', self.registration.scope).toString())) ||
-          Response.error();
+        return (await fromCache()) || Response.error();
       }
     })());
     return;
   }
+
+  // El catálogo vive en IndexedDB; no se duplica en la caché del service worker.
+  if (url.pathname.endsWith('/data.json')) return;
 
   event.respondWith((async () => {
     const cached = await caches.match(request);

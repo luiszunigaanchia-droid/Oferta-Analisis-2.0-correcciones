@@ -167,3 +167,23 @@ test('does nothing when the device already has the current version', async () =>
   assert.equal(result.updateAvailable, false);
   assert.deepEqual(db.calls, []);
 });
+
+test('OFFICIAL_FINGERPRINT matches data.json (cambiar data.json exige subir la versión)', async () => {
+  const { Catalog } = loadCatalog();
+  assert.equal(await Catalog.catalogFingerprint(Catalog.normalizeCatalog(data)), Catalog.OFFICIAL_FINGERPRINT);
+});
+
+test('search ranks code and name matches before matches in other fields', () => {
+  const { Catalog } = loadCatalog();
+  const tests = Catalog.normalizeCatalog(data);
+  const rank = (query) => tests
+    .map((record) => [Catalog.searchScore(record, query), record])
+    .filter(([score]) => score >= 0)
+    .sort((a, b) => b[0] - a[0])
+    .map(([, record]) => record);
+  assert.equal(rank('glucosa')[0].nombre, 'Glucosa');
+  assert.equal(rank('PT')[0].codigo_digitacion, 'PT');
+  assert.ok(rank('hemo')[0].nombre.toLowerCase().startsWith('hemo'));
+  // Una o dos letras solo buscan en nombre y código.
+  assert.ok(rank('pt').every((record) => /pt/i.test(`${record.nombre} ${record.codigo_digitacion}`)));
+});

@@ -17,6 +17,9 @@
       'd894d989c0308b99200f76967d9c8879b387954c7146a647b5a09c691b5a08be'
     ]
   });
+  // SHA-256 del data.json publicado con OFFICIAL_SOURCE_VERSION. Una prueba falla si data.json
+  // cambia sin actualizar esta huella; al subir la versión, muévala a PREVIOUS_OFFICIAL_FINGERPRINTS.
+  const OFFICIAL_FINGERPRINT = '8bddf744db5ba482a26acf79e98510b18855cb62ea75f2958abcccef688ae7c4';
   const MAX_RECORDS = 5000;
   const MAX_CENTERS = 1000;
   const MAX_AUDIT_RECORDS = 5000;
@@ -237,8 +240,7 @@
 
   async function fetchOfficialCatalog() {
     const sources = [
-      { url: OFFICIAL_SOURCE_URL, label: 'data.json local', mode: 'same-origin' },
-      { url: OFFICIAL_SOURCE_URL, label: OFFICIAL_SOURCE_LABEL, mode: 'cors' }
+      { url: OFFICIAL_SOURCE_URL, label: OFFICIAL_SOURCE_LABEL, mode: 'same-origin' }
     ];
     let lastError = null;
 
@@ -307,7 +309,7 @@
     }
     const catalog = await fetchOfficialCatalog();
     await database.replaceTests(catalog.tests, {
-      action: count > 0 ? 'actualización de versión' : 'carga inicial',
+      action: 'carga inicial',
       summary: `Catálogo sincronizado a ${catalog.sourceVersion} con ${catalog.tests.length} pruebas.`,
       source: catalog.sourceLabel,
       meta: {
@@ -342,8 +344,8 @@
     };
   }
 
-  function normalizeSearch(value) {
-    return cleanText(value, 500)
+  function normalizeSearch(value, maxLength = 500) {
+    return cleanText(value, maxLength)
       .toLocaleLowerCase('es')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -351,7 +353,37 @@
   }
 
   function buildSearchIndex(test) {
-    return FIELD_KEYS.map((key) => normalizeSearch(test[key])).join(' ');
+    return FIELD_KEYS.map((key) => normalizeSearch(test[key], MAX_FIELD_LENGTH)).join(' ');
+  }
+
+  function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  // Puntaje de relevancia: -1 si no coincide. Prioriza código exacto y nombre.
+  // Las búsquedas de 1 o 2 caracteres solo miran nombre y código.
+  function searchScore(test, query) {
+    const normalized = normalizeSearch(query);
+    if (!normalized) return 0;
+    const terms = normalized.split(' ').filter(Boolean);
+    const name = test._searchName ?? normalizeSearch(test.nombre);
+    const code = test._searchCode ?? normalizeSearch(test.codigo_digitacion);
+    const index = test._searchIndex ?? buildSearchIndex(test);
+    const short = normalized.replace(/\s/g, '').length <= 2;
+    let score = 0;
+    for (const term of terms) {
+      let points = -1;
+      if (code && code === term) points = 100;
+      else if (name.startsWith(term)) points = 80;
+      else if (new RegExp(`(^|[^a-z0-9])${escapeRegExp(term)}`).test(name)) points = 60;
+      else if (name.includes(term)) points = 40;
+      else if (!short && code.includes(term)) points = 35;
+      else if (!short && index.includes(term)) points = 10;
+      if (points < 0) return -1;
+      score += points;
+    }
+    if (name === normalized) score += 200;
+    return score;
   }
 
   function matchesQuery(test, query) {
@@ -534,6 +566,7 @@
 
   global.PreanalyticsCatalog = Object.freeze({
     OFFICIAL_SOURCE_VERSION,
+    OFFICIAL_FINGERPRINT,
     OFFICIAL_SOURCE_LABEL,
     OFFICIAL_SOURCE_URL,
     SECTIONS,
@@ -559,6 +592,7 @@
     normalizeSearch,
     buildSearchIndex,
     matchesQuery,
+    searchScore,
     divisionName,
     divisionColor,
     hexToRgba,

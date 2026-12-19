@@ -797,3 +797,31 @@ th { position: sticky; top: 0; background: var(--surface-alt); color: var(--mute
 @media (max-width: 480px) {
   .center-selector-row:has(> .clear-center-btn[hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Encabezado de tarjeta: el h2 envuelve al botón (antes el h2 estaba dentro del botón) */
+.card-heading { margin: 0; font: inherit; }
+.card-main, .test-name, .test-meta { display: block; }
+.test-meta { display: flex; }
+
+/* Botón de administración como ícono */
+.header-icon-button {
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.header-icon-button:hover { background: var(--primary-dark); }
+.header-icon-button .icon { width: 20px; height: 20px; }
+
+/* Aviso de clasificación plegable */
+.banner-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.banner-toggle { flex: 0 0 auto; min-height: 32px; color: inherit; text-decoration: underline; }
+.classification-banner.collapsed { padding-block: 9px; }
+.classification-banner.collapsed p { display: none; }
+.classification-banner.collapsed .banner-icon { font-size: 1.15rem; }
+.test-card:not(.open) .card-details-inner { padding-block: 0; border-top-width: 0; }

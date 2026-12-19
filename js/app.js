@@ -39,6 +39,11 @@
 
   const byId = (id) => document.getElementById(id);
 
+  const store = {
+    get(key) { try { return window.localStorage.getItem(key); } catch (_) { return null; } },
+    set(key, value) { try { window.localStorage.setItem(key, value); } catch (_) { /* sin almacenamiento */ } }
+  };
+
   function showToast(message, type = 'info') {
     const container = byId('toastContainer');
     const toast = document.createElement('div');
@@ -101,15 +106,28 @@
   function updateOnlineStatus() {
     const online = navigator.onLine;
     byId('onlineDot').classList.toggle('offline', !online);
-    const catalog = describeCatalogVersion(state.catalogVersion);
+    const seeded = state.catalogSeededAt ? new Date(state.catalogSeededAt) : null;
+    const seededText = seeded && !Number.isNaN(seeded.getTime())
+      ? `datos del ${seeded.toLocaleDateString('es-CR', { day: 'numeric', month: 'short', year: 'numeric' })}`
+      : describeCatalogVersion(state.catalogVersion);
     byId('onlineText').textContent = online
       ? 'Laboratorio Clínico · Fase preanalítica'
-      : (catalog ? `Sin conexión · ${catalog}` : 'Sin conexión · usando datos guardados');
+      : (seededText ? `Sin conexión · ${seededText}` : 'Sin conexión · usando datos guardados');
   }
 
+  let headerFrame = 0;
   function updateHeaderCompact() {
-    const compact = window.scrollY > 56 || (window.innerHeight < 500 && window.innerWidth > window.innerHeight);
-    byId('appHeader').classList.toggle('compact', compact);
+    if (headerFrame) return;
+    headerFrame = window.requestAnimationFrame(() => {
+      headerFrame = 0;
+      const header = byId('appHeader');
+      const landscape = window.innerHeight < 500 && window.innerWidth > window.innerHeight;
+      const isCompact = header.classList.contains('compact');
+      // Umbrales distintos para compactar y expandir: al encogerse la barra la página sube
+      // y un umbral único hacía que alternara entre ambos estados.
+      const compact = landscape || (isCompact ? window.scrollY > 8 : window.scrollY > 120);
+      if (compact !== isCompact) header.classList.toggle('compact', compact);
+    });
   }
 
   function getDivisions() {
@@ -232,6 +250,24 @@
     if (byId('centerDialog').open) renderCenterList();
   }
 
+  function classificationNoticeKey() {
+    return `classificationCollapsed:${state.referralPublished ? 'pub' : 'proc'}:${(state.classificationStatus?.notaPublicacion || '').length}`;
+  }
+
+  function setClassificationCollapsed(collapsed, remember = true) {
+    const banner = byId('classificationStatusBanner');
+    banner.classList.toggle('collapsed', collapsed);
+    const toggle = byId('classificationToggle');
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.textContent = collapsed ? 'Ver detalle' : 'Ocultar';
+    if (remember) store.set(classificationNoticeKey(), collapsed ? '1' : '0');
+  }
+
+  function updateCenterSelectorVisibility() {
+    const row = byId('centerSelectorRow');
+    if (row) row.hidden = !state.referralPublished && !state.selectedCenter && !state.admin;
+  }
+
   function renderClassificationStatus(overrideText = '') {
     const banner = byId('classificationStatusBanner');
     banner.classList.toggle('published', state.referralPublished);
@@ -241,22 +277,39 @@
     byId('classificationStatusText').textContent = overrideText || (state.referralPublished
       ? 'Las reglas publicadas fueron verificadas y ya pueden consultarse por centro.'
       : state.classificationStatus?.notaPublicacion || 'El catálogo puede consultarse, pero todavía no indica qué pruebas puede referir cada centro.');
+    // Visto una vez, el aviso queda plegado en una línea; vuelve a abrirse si cambia su contenido.
+    const seen = store.get(classificationNoticeKey());
+    setClassificationCollapsed(seen === null ? false : seen === '1', false);
+    if (seen === null) store.set(classificationNoticeKey(), '1');
+    // L: el selector de centro solo filtra cuando la clasificación está publicada.
+    updateCenterSelectorVisibility();
+    invalidateVisible();
   }
 
   /* ── Filtrado dinámico por búsqueda, división y centro de salud CCSS ── */
+  let visibleCache = { key: null, list: [] };
+
+  function invalidateVisible() {
+    visibleCache = { key: null, list: [] };
+  }
+
   function getVisibleTests() {
-    return state.tests
-      .filter((test) => {
-        if (!state.selectedCenter || !state.referralPublished) return true;
-        const authIds = state.selectedCenter.pruebasAutorizadas;
-        if (Array.isArray(authIds)) {
-          const authorized = new Set(authIds.map(String));
-          return authorized.has(String(test.id));
-        }
-        return true;
-      })
-      .filter((test) => Catalog.matchesQuery(test, state.query))
-      .filter((test) => state.division === 'Todas' || Catalog.divisionName(test.division) === state.division);
+    const authIds = state.selectedCenter && state.referralPublished ? state.selectedCenter.pruebasAutorizadas : null;
+    const key = [state.query, state.division, state.selectedCenter?.codigo || '', state.referralPublished, state.tests.length].join('|');
+    if (visibleCache.key === key) return visibleCache.list;
+    const authorized = Array.isArray(authIds) ? new Set(authIds.map(String)) : null;
+    const scored = [];
+    for (const test of state.tests) {
+      if (authorized && !authorized.has(String(test.id))) continue;
+      if (state.division !== 'Todas' && Catalog.divisionName(test.division) !== state.division) continue;
+      const score = Catalog.searchScore(test, state.query);
+      if (score < 0) continue;
+      scored.push([score, test]);
+    }
+    // state.tests ya viene en orden alfabético; el orden estable conserva ese desempate.
+    if (String(state.query || '').trim()) scored.sort((a, b) => b[0] - a[0]);
+    visibleCache = { key, list: scored.map(([, test]) => test) };
+    return visibleCache.list;
   }
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -441,12 +494,12 @@
     toggle.className = 'card-toggle';
     toggle.setAttribute('aria-expanded', String(state.expanded.has(test.id)));
 
-    const main = document.createElement('div');
+    const main = document.createElement('span');
     main.className = 'card-main';
-    const name = document.createElement('h2');
+    const name = document.createElement('span');
     name.className = 'test-name';
     name.textContent = test.nombre;
-    const meta = document.createElement('div');
+    const meta = document.createElement('span');
     meta.className = 'test-meta';
     const division = Catalog.divisionName(test.division);
     if (division) {
@@ -516,7 +569,10 @@
       updateExpandButton();
     });
 
-    card.append(toggle, detailsOuter);
+    const heading = document.createElement('h2');
+    heading.className = 'card-heading';
+    heading.appendChild(toggle);
+    card.append(heading, detailsOuter);
     return card;
   }
 
@@ -558,7 +614,9 @@
     } else if (state.selectedCenter) {
       byId('resultCount').textContent = `${totalVisible} ${totalVisible === 1 ? 'prueba encontrada' : 'pruebas encontradas'} en el catálogo general · centro seleccionado solo como referencia de directorio`;
     } else {
-      byId('resultCount').textContent = `${totalVisible} ${totalVisible === 1 ? 'prueba encontrada' : 'pruebas encontradas'} · ${state.tests.length} en la base local`;
+      byId('resultCount').textContent = totalVisible === state.tests.length
+        ? `${totalVisible} pruebas`
+        : `${totalVisible} de ${state.tests.length} pruebas`;
     }
   }
 
@@ -679,6 +737,7 @@
 
     byId('selectedCenterLabel').textContent = `${centro.nombre} (${centro.codigo})`;
     byId('clearCenterFilterButton').hidden = false;
+    updateCenterSelectorVisibility();
 
     byId('centerActiveBanner').hidden = false;
     byId('centerActiveTitle').textContent = state.referralPublished
@@ -703,6 +762,7 @@
 
     byId('selectedCenterLabel').textContent = 'Seleccionar área, unidad o centro…';
     byId('clearCenterFilterButton').hidden = true;
+    updateCenterSelectorVisibility();
     byId('centerActiveBanner').hidden = true;
 
     closeDialog('centerDialog');
@@ -857,7 +917,8 @@
     const visible = getVisibleTests();
     const rendered = Math.min(visible.length, state.visibleCount);
     const allOpen = rendered > 0 && visible.slice(0, rendered).every((test) => state.expanded.has(test.id));
-    byId('expandAllButton').textContent = allOpen ? 'Contraer visibles' : 'Expandir visibles';
+    byId('expandAllButton').textContent = allOpen ? 'Contraer' : 'Expandir';
+    byId('expandAllButton').setAttribute('aria-label', allOpen ? 'Contraer las fichas visibles' : 'Expandir las fichas visibles');
     byId('expandAllButton').disabled = rendered === 0;
   }
 
@@ -918,13 +979,17 @@
   async function refreshData() {
     state.tests = await DB.getAllTests();
     state.catalogVersion = await DB.getMeta('catalog_source_version');
+    state.catalogSeededAt = await DB.getMeta('seeded_at');
     updateOnlineStatus();
 
     state.tests.sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }));
 
     for (const test of state.tests) {
       test._searchIndex = Catalog.buildSearchIndex(test);
+      test._searchName = Catalog.normalizeSearch(test.nombre);
+      test._searchCode = Catalog.normalizeSearch(test.codigo_digitacion);
     }
+    invalidateVisible();
 
     renderDivisions();
     renderList();
@@ -970,6 +1035,7 @@
   async function handlePinSubmit(event) {
     event.preventDefault();
     const now = Date.now();
+    state.blockedUntil = Math.max(state.blockedUntil, Number(store.get('pinBlockedUntil')) || 0);
     if (state.blockedUntil > now) {
       const seconds = Math.ceil((state.blockedUntil - now) / 1000);
       byId('pinError').textContent = `Demasiados intentos. Espere ${seconds} segundos.`;
@@ -986,6 +1052,7 @@
         if (state.pinAttempts >= 5) {
           state.pinAttempts = 0;
           state.blockedUntil = Date.now() + 30000;
+          store.set('pinBlockedUntil', String(state.blockedUntil));
           byId('pinError').textContent = 'Demasiados intentos. Espere 30 segundos.';
         } else {
           byId('pinError').textContent = 'PIN incorrecto.';
@@ -995,6 +1062,7 @@
       }
       state.pinAttempts = 0;
       state.admin = true;
+      updateCenterSelectorVisibility();
       closeDialog('pinDialog');
       renderList();
       await updateAdminSummary();
@@ -1266,6 +1334,11 @@
           if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdateBanner(registration);
         });
       });
+      const checkForUpdate = () => registration.update().catch(() => {});
+      window.setInterval(checkForUpdate, 60 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkForUpdate();
+      });
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (state.updateRequested) window.location.reload();
       });
@@ -1301,6 +1374,9 @@
     });
     byId('retryCatalogButton').addEventListener('click', ensureCatalog);
     byId('adminButton').addEventListener('click', openAdmin);
+    byId('classificationToggle').addEventListener('click', () => {
+      setClassificationCollapsed(!byId('classificationStatusBanner').classList.contains('collapsed'));
+    });
     byId('pinForm').addEventListener('submit', handlePinSubmit);
     byId('newTestButton').addEventListener('click', () => openEditor());
     byId('manageCentersButton').addEventListener('click', () => {
@@ -1343,6 +1419,7 @@
     byId('changePinForm').addEventListener('submit', changePin);
     byId('lockAdminButton').addEventListener('click', () => {
       state.admin = false;
+      updateCenterSelectorVisibility();
       closeDialog('adminDialog');
       renderList();
       showToast('Modo administrador cerrado.');

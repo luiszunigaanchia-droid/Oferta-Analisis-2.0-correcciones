@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b5d52">
   <meta name="description" content="Consulta offline de la oferta de análisis y requisitos preanalíticos del laboratorio clínico.">
   <meta name="color-scheme" content="light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://raw.githubusercontent.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
   <title>Oferta de Análisis · Preanalítica</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
@@ -20,6 +20,7 @@
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
     <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 7v6M9 10h6M10 21v-4h4v4"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
   </svg>
   <header id="appHeader" class="appbar">
@@ -30,7 +31,7 @@
       </div>
       <div class="header-actions">
         <button id="installBtn" class="header-button" type="button" hidden>Instalar</button>
-        <button id="adminButton" class="header-button" type="button" aria-haspopup="dialog">Administrar</button>
+        <button id="adminButton" class="header-icon-button" type="button" aria-haspopup="dialog" aria-label="Administrar" title="Administrar"><svg class="icon"><use href="#i-settings"/></svg></button>
       </div>
     </div>
 
@@ -41,7 +42,7 @@
       <button id="clearSearchButton" class="clear-search" type="button" aria-label="Limpiar búsqueda" hidden><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
 
-    <div class="center-selector-row">
+    <div id="centerSelectorRow" class="center-selector-row">
       <button id="centerSelectorButton" class="center-selector-btn" type="button" aria-haspopup="dialog">
         <span class="center-btn-icon" aria-hidden="true"><svg class="icon"><use href="#i-building"/></svg></span>
         <span id="selectedCenterLabel" class="center-btn-text">Seleccionar área, unidad o centro…</span>
@@ -63,7 +64,10 @@
       <div class="banner-content">
         <span class="banner-icon" aria-hidden="true"><svg class="icon"><use href="#i-clock"/></svg></span>
         <div>
-          <strong id="classificationStatusTitle">Clasificación de referencias en proceso</strong>
+          <div class="banner-title-row">
+            <strong id="classificationStatusTitle">Clasificación de referencias en proceso</strong>
+            <button id="classificationToggle" class="text-button banner-toggle" type="button" aria-controls="classificationStatusText" aria-expanded="true">Ocultar</button>
+          </div>
           <p id="classificationStatusText">El catálogo puede consultarse, pero todavía no indica qué pruebas puede referir cada centro.</p>
         </div>
       </div>

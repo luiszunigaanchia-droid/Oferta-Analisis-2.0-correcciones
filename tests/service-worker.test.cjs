@@ -41,3 +41,12 @@ test('never purges caches owned by another application', async () => {
   await activation;
   assert.deepEqual(deleted, []);
 });
+
+test('every file listed in the app shell exists', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  const shell = source.match(/const APP_SHELL = \[([\s\S]*?)\];/)[1].match(/'([^']+)'/g).map((item) => item.slice(1, -1));
+  for (const file of shell) {
+    if (file === './') continue;
+    assert.ok(fs.existsSync(path.join(__dirname, '..', file)), file);
+  }
+});
