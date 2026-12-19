@@ -315,7 +315,7 @@
     });
   }
 
-  function createField(key, label, value, incomplete) {
+  function createField(key, label, value, incomplete, completed) {
     const field = document.createElement('div');
     field.className = `field${Catalog.isCriticalValue(key, value) ? ' critical' : ''}`;
     const labelElement = document.createElement('div');
@@ -333,6 +333,14 @@
       warning.className = 'field-warning';
       warning.textContent = 'Texto incompleto en la fuente.';
       field.appendChild(warning);
+    } else if (completed) {
+      const note = document.createElement('div');
+      note.className = 'field-note';
+      note.textContent = completed.level === 'fuente'
+        ? 'El final de este texto se completó con una fuente externa. Valídelo con el laboratorio.'
+        : 'El final de este texto se completó en revisión técnica. Valídelo con el laboratorio.';
+      if (completed.source) note.title = completed.source;
+      field.appendChild(note);
     }
     return field;
   }
@@ -341,6 +349,7 @@
     // El encadenamiento opcional tolera un catalog.js anterior aún en caché durante la actualización.
     const incomplete = Catalog.incompleteFields?.(test) || [];
     const incompleteByKey = new Map(incomplete.map((field) => [field.key, field]));
+    const completedByKey = new Map((Catalog.completedFields?.(test) || []).map((field) => [field.key, field]));
 
     for (const section of Catalog.SECTIONS) {
       const populated = section.fields.filter(([key]) => {
@@ -355,7 +364,7 @@
       heading.textContent = section.title;
       const grid = document.createElement('div');
       grid.className = 'field-grid';
-      for (const [key, label] of populated) grid.appendChild(createField(key, label, test[key], incompleteByKey.get(key)));
+      for (const [key, label] of populated) grid.appendChild(createField(key, label, test[key], incompleteByKey.get(key), completedByKey.get(key)));
       sectionElement.append(heading, grid);
       details.appendChild(sectionElement);
     }

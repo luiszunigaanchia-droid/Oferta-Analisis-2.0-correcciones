@@ -14,8 +14,13 @@ function loadCatalog(fetchImpl) {
   const window = { crypto: webcrypto };
   const context = { window, TextEncoder, console: { warn() {} }, fetch: fetchImpl };
   vm.runInNewContext(read('js/textos-incompletos.js'), context);
+  vm.runInNewContext(read('js/textos-completados.js'), context);
   vm.runInNewContext(read('js/catalog.js'), context);
-  return { Catalog: window.PreanalyticsCatalog, incomplete: window.PreanalyticsIncompleteTexts };
+  return {
+    Catalog: window.PreanalyticsCatalog,
+    incomplete: window.PreanalyticsIncompleteTexts,
+    completed: window.PreanalyticsCompletedTexts
+  };
 }
 
 test('bold markers are balanced on every line and absent from reference and critical values', () => {
@@ -38,15 +43,51 @@ test('keeps decimals and case-sensitive notation restored from the source file',
   assert.ok(byId.get(554).valores_referencia.includes('mg/L'));
 });
 
-test('every incomplete-text entry still matches its field', () => {
-  const { Catalog, incomplete } = loadCatalog();
-  const tests = Catalog.normalizeCatalog(data);
-  let matched = 0;
-  for (const record of tests) matched += Catalog.incompleteFields(record).length;
+test('every cut field is either still marked incomplete or recorded as completed, never both', () => {
+  const { Catalog, incomplete, completed } = loadCatalog();
+  const tests = new Map(Catalog.normalizeCatalog(data).map((record) => [String(record.id), record]));
   const listed = Object.values(incomplete).reduce((sum, entries) => sum + entries.length, 0);
   assert.equal(listed, 254);
-  assert.equal(matched, listed);
   assert.equal(Object.keys(incomplete).length, 188);
+  let pending = 0;
+  let done = 0;
+  for (const [id, entries] of Object.entries(incomplete)) {
+    const record = tests.get(id);
+    const stillCut = new Set(Catalog.incompleteFields(record).map((field) => field.key));
+    const doneKeys = new Set((completed[id] || []).map(([key]) => key));
+    for (const [key] of entries) {
+      assert.ok(stillCut.has(key) !== doneKeys.has(key), `${id} ${key}`);
+      if (stillCut.has(key)) pending += 1; else done += 1;
+    }
+  }
+  assert.equal(pending + done, listed);
+  assert.equal(done, 222);
+  for (const [id, entries] of Object.entries(completed)) {
+    for (const [key, level] of entries) {
+      assert.ok((incomplete[id] || []).some(([cut]) => cut === key), `${id} ${key} no estaba cortado`);
+      assert.ok(['fuente', 'ficha', 'redaccion'].includes(level), `${id} ${key}`);
+    }
+  }
+});
+
+test('marks completed fields in copied text', () => {
+  const { Catalog } = loadCatalog();
+  const record = Catalog.normalizeCatalog(data).find((item) => item.id === 21);
+  assert.match(Catalog.formatTestText(record), /\[final completado con fuentes externas; validar con el laboratorio\]/);
+});
+
+test('updates an untouched catalog from either published v2.3', async () => {
+  const sources = ['correcciones-c838e82.json', 'correcciones-4f72662.json'];
+  for (const file of sources) {
+    const previousPath = path.join(__dirname, 'fixtures', file);
+    if (!fs.existsSync(previousPath)) continue;
+    const previous = JSON.parse(fs.readFileSync(previousPath, 'utf8'));
+    const { Catalog } = loadCatalog(async () => ({ ok: true, json: async () => data }));
+    const db = fakeDatabase(Catalog.normalizeCatalog(previous), 'ago2026-v2.3');
+    const result = await Catalog.seedIfEmpty(db);
+    assert.equal(result.autoUpdated, true, file);
+    assert.deepEqual(db.calls, [data.length]);
+  }
 });
 
 test('completes only the fields whose continuation exists elsewhere in the source file', () => {
@@ -85,7 +126,7 @@ test('keeps unit and character notation consistent', () => {
 
 test('marks incomplete fields in copied text, strips bold markers and drops the mark once the field is completed', () => {
   const { Catalog } = loadCatalog();
-  const record = Catalog.normalizeCatalog(data).find((item) => item.id === 21);
+  const record = Catalog.normalizeCatalog(data).find((item) => item.id === 99);
   const text = Catalog.formatTestText(record);
   assert.match(text, /\[texto incompleto en la fuente\]/);
   assert.ok(!text.includes('**'));
