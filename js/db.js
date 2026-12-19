@@ -3,16 +3,15 @@
 (function exposeDatabase(global) {
   // Nombres propios de esta copia: en github.io comparte origen con la página original.
   // No lleve estos nombres al repositorio original: sus usuarios perderían de vista sus datos locales.
-  const DB_NAME = 'ofertanalisis_correcciones_db';
-  const DB_VERSION = 3;
+  const DB_NAME = 'ofertanalisis_central_db';
+  const DB_VERSION = 1;
   const STORE_TESTS = 'tests';
-  const STORE_CENTERS = 'centers';
   const STORE_META = 'meta';
   const STORE_AUDIT = 'audit';
   const DEFAULT_PIN = '1234';
   const MAX_AUDIT_ENTRIES = 2000;
   const PIN_ITERATIONS = 120000;
-  const SYNC_CHANNEL = 'ofertanalisis-correcciones-sync';
+  const SYNC_CHANNEL = 'ofertanalisis-central-sync';
 
   let dbPromise = null;
   let channel = null;
@@ -37,9 +36,6 @@
 
         if (!db.objectStoreNames.contains(STORE_TESTS)) {
           db.createObjectStore(STORE_TESTS, { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains(STORE_CENTERS)) {
-          db.createObjectStore(STORE_CENTERS, { keyPath: 'codigo' });
         }
         if (!db.objectStoreNames.contains(STORE_META)) {
           db.createObjectStore(STORE_META, { keyPath: 'key' });
@@ -109,11 +105,6 @@
     return requestToPromise(tx.objectStore(STORE_TESTS).count());
   }
 
-  async function getAllCenters() {
-    const db = await openDB();
-    const tx = db.transaction(STORE_CENTERS, 'readonly');
-    return requestToPromise(tx.objectStore(STORE_CENTERS).getAll());
-  }
 
   async function getMeta(key) {
     const db = await openDB();
@@ -158,24 +149,7 @@
     notifyChange('tests');
   }
 
-  async function upsertCenter(center, action = 'actualización de directorio') {
-    const auditRecord = createAudit(action, `${action.startsWith('creación') ? 'Agregado' : 'Actualizado'}: ${center.nombre}`, { centerCode: center.codigo });
-    await runTransaction([STORE_CENTERS, STORE_AUDIT], 'readwrite', ({ centers, audit }) => {
-      centers.put(center);
-      audit.put(auditRecord);
-    });
-    notifyChange('centers');
-    return center;
-  }
 
-  async function deleteCenter(code, name = '') {
-    const auditRecord = createAudit('eliminación de directorio', `Eliminado: ${name || code}`, { centerCode: code });
-    await runTransaction([STORE_CENTERS, STORE_AUDIT], 'readwrite', ({ centers, audit }) => {
-      centers.delete(code);
-      audit.put(auditRecord);
-    });
-    notifyChange('centers');
-  }
 
   async function replaceTests(tests, options = {}) {
     const list = Array.isArray(tests) ? tests : [];
@@ -238,9 +212,8 @@
   }
 
   async function exportBackup() {
-    const [tests, centers, audit, sourceVersion, sourceLabel] = await Promise.all([
+    const [tests, audit, sourceVersion, sourceLabel] = await Promise.all([
       getAllTests(),
-      getAllCenters(),
       getAudit(5000),
       getMeta('catalog_source_version'),
       getMeta('catalog_source_label')
@@ -252,22 +225,18 @@
       sourceVersion: sourceVersion || '',
       sourceLabel: sourceLabel || '',
       tests,
-      centers,
       audit
     };
   }
 
   async function importBackup(payload, normalizedTests) {
     const auditList = Array.isArray(payload?.audit) ? payload.audit : [];
-    const centerList = Array.isArray(payload?.centers) ? payload.centers : [];
     const restoreAudit = createAudit('importación', `Importado respaldo con ${normalizedTests.length} registros.`, { count: normalizedTests.length });
 
-    await runTransaction([STORE_TESTS, STORE_CENTERS, STORE_META, STORE_AUDIT], 'readwrite', ({ tests, centers, meta, audit }) => {
+    await runTransaction([STORE_TESTS, STORE_META, STORE_AUDIT], 'readwrite', ({ tests, meta, audit }) => {
       tests.clear();
-      centers.clear();
       audit.clear();
       for (const item of normalizedTests) tests.put(item);
-      for (const center of centerList) centers.put(center);
       for (const entry of auditList) audit.put(entry);
       audit.put(restoreAudit);
       meta.put({ key: 'last_restore', value: new Date().toISOString() });
@@ -372,13 +341,10 @@
     openDB,
     getAllTests,
     countTests,
-    getAllCenters,
     getMeta,
     setMeta,
     upsertTest,
     deleteTest,
-    upsertCenter,
-    deleteCenter,
     replaceTests,
     getAudit,
     pruneAudit,

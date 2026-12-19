@@ -7,7 +7,7 @@
   <meta name="description" content="Consulta offline de la oferta de análisis y requisitos preanalíticos del laboratorio clínico.">
   <meta name="color-scheme" content="light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
-  <title>Oferta de Análisis · Preanalítica</title>
+  <title>Oferta de Análisis · Laboratorio Central</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -18,7 +18,6 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
-    <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 7v6M9 10h6M10 21v-4h4v4"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
@@ -42,15 +41,6 @@
       <button id="clearSearchButton" class="clear-search" type="button" aria-label="Limpiar búsqueda" hidden><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
 
-    <div id="centerSelectorRow" class="center-selector-row">
-      <button id="centerSelectorButton" class="center-selector-btn" type="button" aria-haspopup="dialog">
-        <span class="center-btn-icon" aria-hidden="true"><svg class="icon"><use href="#i-building"/></svg></span>
-        <span id="selectedCenterLabel" class="center-btn-text">Seleccionar área, unidad o centro…</span>
-        <span class="center-btn-arrow" aria-hidden="true"><svg class="icon"><use href="#i-chevron"/></svg></span>
-      </button>
-      <button id="clearCenterFilterButton" class="clear-center-btn" type="button" title="Ver todo el catálogo" hidden><svg class="icon"><use href="#i-x"/></svg><span>Ver todo</span></button>
-    </div>
-
     <div id="divisionChips" class="chips" aria-label="Filtrar por división"></div>
   </header>
 
@@ -60,30 +50,6 @@
   </div>
 
   <main class="main-container">
-    <section id="classificationStatusBanner" class="classification-banner" aria-labelledby="classificationStatusTitle">
-      <div class="banner-content">
-        <span class="banner-icon" aria-hidden="true"><svg class="icon"><use href="#i-clock"/></svg></span>
-        <div>
-          <div class="banner-title-row">
-            <strong id="classificationStatusTitle">Clasificación de referencias en proceso</strong>
-            <button id="classificationToggle" class="text-button banner-toggle" type="button" aria-controls="classificationStatusText" aria-expanded="true">Ocultar</button>
-          </div>
-          <p id="classificationStatusText">El catálogo puede consultarse, pero todavía no indica qué pruebas puede referir cada centro.</p>
-        </div>
-      </div>
-    </section>
-
-    <div id="centerActiveBanner" class="center-active-banner" hidden>
-      <div class="banner-content">
-        <span class="banner-icon" aria-hidden="true"><svg class="icon"><use href="#i-building"/></svg></span>
-        <div>
-          <strong id="centerActiveTitle">Centro seleccionado</strong>
-          <p id="centerActiveSubtitle">Red de Servicios CCSS</p>
-        </div>
-      </div>
-      <button id="resetCenterBannerButton" class="button small secondary" type="button">Quitar selección</button>
-    </div>
-
     <section class="summary-row" aria-label="Resumen del catálogo">
       <p id="resultCount" class="result-count" aria-live="polite">Cargando catálogo…</p>
       <button id="expandAllButton" class="text-button" type="button">Expandir visibles</button>
@@ -168,7 +134,7 @@
       <h3>Editar catálogo</h3>
       <div class="button-grid">
         <button id="newTestButton" class="button primary" type="button">Nueva prueba</button>
-        <button id="manageCentersButton" class="button primary" type="button">Áreas y unidades</button>
+
         <button id="exportBackupButton" class="button secondary" type="button">Exportar respaldo JSON</button>
         <button id="importBackupButton" class="button secondary" type="button">Importar respaldo JSON</button>
         <input id="importBackupInput" type="file" accept="application/json,.json" hidden>
@@ -234,101 +200,6 @@
     </div>
     <p id="auditEmpty" class="empty-inline" hidden>No hay cambios administrativos registrados.</p>
     <div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="auditDialog">Cerrar</button></div>
-  </dialog>
-
-  <dialog id="centerDialog" class="dialog dialog-wide dialog-padded" aria-labelledby="centerDialogTitle">
-    <div class="dialog-header">
-      <div>
-        <p class="dialog-kicker">Red de Servicios CCSS</p>
-        <h2 id="centerDialogTitle">Seleccionar área, unidad o centro</h2>
-      </div>
-      <button class="icon-button" type="button" data-close-dialog="centerDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
-    </div>
-    <p class="dialog-copy">Seleccione un establecimiento para consultar sus datos. La autorización de pruebas por centro todavía está en proceso.</p>
-    
-    <div class="center-modal-search">
-      <label class="sr-only" for="centerSearchInput">Buscar área, unidad o centro</label>
-      <input id="centerSearchInput" type="search" placeholder="Buscar por nombre, código o unidad ejecutora…" autocomplete="off">
-    </div>
-
-    <div class="chips center-filter-chips" aria-label="Filtrar tipo de centro">
-      <button class="chip active" id="filterCenterAll" type="button" aria-pressed="true">Todos</button>
-      <button class="chip" id="filterCenterHsjd" type="button" aria-pressed="false">Atracción HSJD</button>
-      <button class="chip" id="filterCenterHospitales" type="button" aria-pressed="false">Hospitales</button>
-      <button class="chip" id="filterCenterAreas" type="button" aria-pressed="false">Áreas de salud</button>
-      <button class="chip" id="filterCenterUnits" type="button" aria-pressed="false">Unidades ejecutoras</button>
-    </div>
-
-    <div id="centerListGrid" class="center-list-grid"></div>
-
-    <div class="dialog-actions split-actions">
-      <button id="addCenterFromDirectoryButton" class="button primary" type="button" hidden>Agregar área o unidad</button>
-      <button id="resetCenterFilterDialogBtn" class="button secondary" type="button">Quitar selección</button>
-      <button class="button secondary" type="button" data-close-dialog="centerDialog">Cerrar</button>
-    </div>
-  </dialog>
-
-  <dialog id="centerEditorDialog" class="dialog dialog-wide" aria-labelledby="centerEditorTitle">
-    <form id="centerEditorForm">
-      <div class="dialog-header">
-        <div>
-          <p class="dialog-kicker">Directorio local</p>
-          <h2 id="centerEditorTitle">Agregar área o unidad</h2>
-        </div>
-        <button class="icon-button" type="button" data-close-dialog="centerEditorDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
-      </div>
-
-      <p class="dialog-copy">Los datos se guardan únicamente en este dispositivo. El código de unidad ejecutora no define permisos de referencia.</p>
-      <div class="editor-grid center-editor-grid">
-        <div class="editor-field">
-          <label for="centerCodeInput">Código interno *</label>
-          <input id="centerCodeInput" type="text" maxlength="40" placeholder="Ej.: AS-NUEVA" required>
-        </div>
-        <div class="editor-field">
-          <label for="centerExecutiveUnitInput">Unidad ejecutora CCSS</label>
-          <input id="centerExecutiveUnitInput" type="text" inputmode="numeric" maxlength="12" placeholder="Ej.: 2312">
-        </div>
-        <div class="editor-field wide">
-          <label for="centerNameInput">Nombre del establecimiento *</label>
-          <input id="centerNameInput" type="text" maxlength="220" required>
-        </div>
-        <div class="editor-field">
-          <label for="centerTypeInput">Tipo *</label>
-          <select id="centerTypeInput" required>
-            <option value="Área de Salud">Área de salud</option>
-            <option value="Unidad Ejecutora">Unidad ejecutora</option>
-            <option value="Hospital">Hospital</option>
-            <option value="CAIS">CAIS</option>
-            <option value="Clínica">Clínica</option>
-            <option value="Otro">Otro</option>
-          </select>
-        </div>
-        <div class="editor-field">
-          <label for="centerParentInput">Área de salud correspondiente</label>
-          <select id="centerParentInput"><option value="">No corresponde / sin definir</option></select>
-        </div>
-        <div class="editor-field">
-          <label for="centerRegionInput">Región</label>
-          <input id="centerRegionInput" type="text" maxlength="120">
-        </div>
-        <div class="editor-field">
-          <label for="centerNetworkInput">Red de servicios</label>
-          <input id="centerNetworkInput" type="text" maxlength="160">
-        </div>
-        <div class="editor-field wide">
-          <label for="centerHospitalInput">Hospital de referencia</label>
-          <input id="centerHospitalInput" type="text" maxlength="220">
-        </div>
-      </div>
-      <p id="centerEditorError" class="form-error" role="alert" hidden></p>
-      <div class="dialog-actions split-actions">
-        <button id="deleteCenterButton" class="button danger" type="button" hidden>Eliminar registro local</button>
-        <div class="action-group">
-          <button class="button secondary" type="button" data-close-dialog="centerEditorDialog">Cancelar</button>
-          <button id="saveCenterButton" class="button primary" type="submit">Guardar</button>
-        </div>
-      </div>
-    </form>
   </dialog>
 
   <script src="./js/db.js"></script>

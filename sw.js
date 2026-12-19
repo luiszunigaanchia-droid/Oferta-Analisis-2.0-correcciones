@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_PREFIX = 'oferta-correcciones-preanalitica-';
+const CACHE_PREFIX = 'oferta-central-preanalitica-';
 const CACHE_NAME = `${CACHE_PREFIX}v7.6.0`;
 const NAVIGATION_TIMEOUT_MS = 3000;
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
@@ -22,10 +22,7 @@ const APP_SHELL = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './config/directorio_centros.json',
-  './config/unidades_ejecutoras.json',
-  './config/estado_clasificacion.json'
+  './icons/icon-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {

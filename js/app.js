@@ -22,18 +22,6 @@
     catalogUpdateAvailable: false,
     visibleCount: PAGE_SIZE,
     searchTimer: null,
-    selectedCenter: null,
-    editingCenterCode: null,
-    referenceRules: null,
-    rulesById: new Map(),
-    ofertaCentros: null,
-    classificationStatus: null,
-    referralPublished: false,
-    executiveUnits: {},
-    officialCenterCodes: new Set(),
-    centrosList: [],
-    centerFilterCategory: 'all',
-    centerSearchQuery: ''
   };
 
   let scrollObserver = null;
@@ -165,129 +153,13 @@
     }
   }
 
-  async function loadReferenceRulesAndCenters() {
-    try {
-      const [statusPayload, directoryPayload, unitPayload, localCenters] = await Promise.all([
-        Catalog.fetchEstadoClasificacion(),
-        Catalog.fetchCenterDirectory(),
-        Catalog.fetchExecutiveUnits(),
-        DB.getAllCenters()
-      ]);
-      let rulesPayload = null;
-      let ofertaPayload = null;
-      if (statusPayload?.publicable === true && statusPayload?.estadoPublicacion === 'publicado') {
-        [rulesPayload, ofertaPayload] = await Promise.all([
-          Catalog.fetchReferenceRules(),
-          Catalog.fetchOfertaCentros()
-        ]);
-      }
-      state.classificationStatus = statusPayload;
-      state.referralPublished = Boolean(
-        statusPayload?.publicable === true &&
-        statusPayload?.estadoPublicacion === 'publicado' &&
-        Array.isArray(rulesPayload?.pruebas) &&
-        rulesPayload.pruebas.length === Number(statusPayload.totalPruebas) &&
-        Number(statusPayload.totalPendientes) === 0 &&
-        ofertaPayload?.centros &&
-        rulesPayload.version === statusPayload.version &&
-        ofertaPayload.version === statusPayload.version
-      );
-      if (state.referralPublished) {
-        state.referenceRules = rulesPayload;
-        state.rulesById = new Map(rulesPayload.pruebas.map((rule) => [String(rule.id), rule]));
-      } else {
-        state.referenceRules = null;
-        state.rulesById = new Map();
-      }
-      state.executiveUnits = unitPayload?.unidadesPorCentro || {};
-      const centerPayload = state.referralPublished ? ofertaPayload : directoryPayload;
-      if (centerPayload?.centros) {
-        state.ofertaCentros = centerPayload;
-        const officialCenters = Object.values(centerPayload.centros).map((center) => ({
-          ...Catalog.normalizeCenter({
-            ...center,
-            unidadEjecutora: state.executiveUnits[center.codigo] || '',
-            source: 'official'
-          }),
-          ...(state.referralPublished ? {
-            totalAutorizadas: center.totalAutorizadas,
-            pruebasAutorizadas: center.pruebasAutorizadas
-          } : {})
-        }));
-        state.officialCenterCodes = new Set(officialCenters.map((center) => center.codigo));
-        state.centrosList = [...officialCenters, ...localCenters]
-          .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
-      }
-      renderClassificationStatus();
-    } catch (e) {
-      state.referralPublished = false;
-      state.rulesById = new Map();
-      renderClassificationStatus('No se pudo verificar el estado de publicación. Se mantiene desactivada la clasificación por centro.');
-      console.warn('No se pudo cargar el directorio o verificar la clasificación de referencia:', e);
-    }
-  }
 
-  async function refreshCenterDirectory() {
-    const localCenters = await DB.getAllCenters();
-    const officialCenters = state.ofertaCentros?.centros
-      ? Object.values(state.ofertaCentros.centros).map((center) => ({
-          ...Catalog.normalizeCenter({
-            ...center,
-            unidadEjecutora: state.executiveUnits[center.codigo] || '',
-            source: 'official'
-          }),
-          ...(state.referralPublished ? {
-            totalAutorizadas: center.totalAutorizadas,
-            pruebasAutorizadas: center.pruebasAutorizadas
-          } : {})
-        }))
-      : [];
-    state.officialCenterCodes = new Set(officialCenters.map((center) => center.codigo));
-    state.centrosList = [...officialCenters, ...localCenters]
-      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
-    if (state.selectedCenter) {
-      state.selectedCenter = state.centrosList.find((center) => center.codigo === state.selectedCenter.codigo) || null;
-    }
-    if (byId('centerDialog').open) renderCenterList();
-  }
 
-  function classificationNoticeKey() {
-    return `classificationCollapsed:${state.referralPublished ? 'pub' : 'proc'}:${(state.classificationStatus?.notaPublicacion || '').length}`;
-  }
 
-  function setClassificationCollapsed(collapsed, remember = true) {
-    const banner = byId('classificationStatusBanner');
-    banner.classList.toggle('collapsed', collapsed);
-    const toggle = byId('classificationToggle');
-    toggle.setAttribute('aria-expanded', String(!collapsed));
-    toggle.textContent = collapsed ? 'Ver detalle' : 'Ocultar';
-    if (remember) store.set(classificationNoticeKey(), collapsed ? '1' : '0');
-  }
 
-  function updateCenterSelectorVisibility() {
-    const row = byId('centerSelectorRow');
-    if (row) row.hidden = !state.referralPublished && !state.selectedCenter && !state.admin;
-  }
 
-  function renderClassificationStatus(overrideText = '') {
-    const banner = byId('classificationStatusBanner');
-    banner.classList.toggle('published', state.referralPublished);
-    byId('classificationStatusTitle').textContent = state.referralPublished
-      ? 'Clasificación de referencias publicada'
-      : 'Clasificación de referencias en proceso';
-    byId('classificationStatusText').textContent = overrideText || (state.referralPublished
-      ? 'Las reglas publicadas fueron verificadas y ya pueden consultarse por centro.'
-      : state.classificationStatus?.notaPublicacion || 'El catálogo puede consultarse, pero todavía no indica qué pruebas puede referir cada centro.');
-    // Visto una vez, el aviso queda plegado en una línea; vuelve a abrirse si cambia su contenido.
-    const seen = store.get(classificationNoticeKey());
-    setClassificationCollapsed(seen === null ? false : seen === '1', false);
-    if (seen === null) store.set(classificationNoticeKey(), '1');
-    // L: el selector de centro solo filtra cuando la clasificación está publicada.
-    updateCenterSelectorVisibility();
-    invalidateVisible();
-  }
 
-  /* ── Filtrado dinámico por búsqueda, división y centro de salud CCSS ── */
+  /* ── Filtrado dinámico por búsqueda y división ── */
   let visibleCache = { key: null, list: [] };
 
   function invalidateVisible() {
@@ -295,13 +167,10 @@
   }
 
   function getVisibleTests() {
-    const authIds = state.selectedCenter && state.referralPublished ? state.selectedCenter.pruebasAutorizadas : null;
-    const key = [state.query, state.division, state.selectedCenter?.codigo || '', state.referralPublished, state.tests.length].join('|');
+    const key = [state.query, state.division, state.tests.length].join('|');
     if (visibleCache.key === key) return visibleCache.list;
-    const authorized = Array.isArray(authIds) ? new Set(authIds.map(String)) : null;
     const scored = [];
     for (const test of state.tests) {
-      if (authorized && !authorized.has(String(test.id))) continue;
       if (state.division !== 'Todas' && Catalog.divisionName(test.division) !== state.division) continue;
       const score = Catalog.searchScore(test, state.query);
       if (score < 0) continue;
@@ -432,44 +301,6 @@
       details.appendChild(sectionElement);
     }
 
-    const rule = state.rulesById.get(String(test.id));
-    if (state.referralPublished && rule) {
-      const refSection = document.createElement('section');
-      refSection.className = 'detail-section';
-      const refHeading = document.createElement('h3');
-      refHeading.className = 'section-heading';
-      refHeading.textContent = 'Clasificación de Referencia (HSJD)';
-      
-      const refGrid = document.createElement('div');
-      refGrid.className = 'field-grid';
-      
-      const authInfo = Catalog.getAuthTagInfo(rule.tipoAutorizacion);
-      if (authInfo) {
-        refGrid.appendChild(createField('tipo_autorizacion', 'Alcance Autorizado', authInfo.label));
-      }
-      if (rule.centrosAutorizados && rule.centrosAutorizados.length > 0) {
-        refGrid.appendChild(createField('centros_autorizados', 'Centros Autorizados Específicos', rule.centrosAutorizados.join(', ')));
-      }
-      if (rule.observaciones && !Catalog.isUninformativeValue(rule.observaciones)) {
-        refGrid.appendChild(createField('obs_jefatura', 'Observaciones de Jefatura', rule.observaciones));
-      }
-      refSection.append(refHeading, refGrid);
-
-      if (rule.condicion && !Catalog.isUninformativeValue(rule.condicion)) {
-        const condBox = document.createElement('div');
-        condBox.className = 'condition-notice';
-        const condTitle = document.createElement('div');
-        condTitle.className = 'condition-title';
-        condTitle.append(createIcon('alert'), 'Condición preanalítica o administrativa de referencia:');
-        const condBody = document.createElement('div');
-        condBody.className = 'condition-body';
-        condBody.textContent = rule.condicion;
-        condBox.append(condTitle, condBody);
-        refSection.appendChild(condBox);
-      }
-      details.appendChild(refSection);
-    }
-
     const actions = document.createElement('div');
     actions.className = 'card-actions';
     const copyButton = document.createElement('button');
@@ -526,22 +357,6 @@
       const pending = createTag('Textos por validar', 'pending-tag');
       pending.title = 'Esta ficha tiene textos que el laboratorio aún debe validar.';
       meta.appendChild(pending);
-    }
-
-    const rule = state.rulesById.get(String(test.id));
-    if (state.referralPublished && rule) {
-      const authInfo = Catalog.getAuthTagInfo(rule.tipoAutorizacion);
-      if (authInfo) {
-        const authTag = createTag(authInfo.label, `auth-tag ${authInfo.className}`);
-        authTag.title = authInfo.title;
-        meta.appendChild(authTag);
-      }
-      if (rule.condicion && !Catalog.isUninformativeValue(rule.condicion)) {
-        const condTag = createTag('Condicionada', 'condition-tag');
-        condTag.prepend(createIcon('alert'));
-        condTag.title = 'Requiere cumplimiento de condición';
-        meta.appendChild(condTag);
-      }
     }
 
     if (test.tipo_muestra && !Catalog.isUninformativeValue(test.tipo_muestra)) {
@@ -629,279 +444,20 @@
   }
 
   function updateResultCount(totalVisible) {
-    if (state.selectedCenter && state.referralPublished) {
-      byId('resultCount').textContent = `${totalVisible} ${totalVisible === 1 ? 'prueba autorizada' : 'pruebas autorizadas'} para ${state.selectedCenter.nombre} · ${state.tests.length} en catálogo general`;
-    } else if (state.selectedCenter) {
-      byId('resultCount').textContent = `${totalVisible} ${totalVisible === 1 ? 'prueba encontrada' : 'pruebas encontradas'} en el catálogo general · centro seleccionado solo como referencia de directorio`;
-    } else {
-      byId('resultCount').textContent = totalVisible === state.tests.length
-        ? `${totalVisible} pruebas`
-        : `${totalVisible} de ${state.tests.length} pruebas`;
-    }
+    byId('resultCount').textContent = totalVisible === state.tests.length
+      ? `${totalVisible} pruebas`
+      : `${totalVisible} de ${state.tests.length} pruebas`;
   }
 
-  function openCenterDialog(options = {}) {
-    state.centerSearchQuery = '';
-    state.centerFilterCategory = 'all';
-    byId('centerSearchInput').value = '';
-    byId('addCenterFromDirectoryButton').hidden = !(state.admin && options.manage);
-    byId('centerDialogTitle').textContent = options.manage ? 'Administrar áreas y unidades' : 'Seleccionar área, unidad o centro';
-    setCenterCategory('all', false);
 
-    renderCenterList();
-    openDialog('centerDialog', 'centerSearchInput');
-  }
 
-  function setCenterCategory(category, rerender = true) {
-    state.centerFilterCategory = category;
-    const categories = {
-      filterCenterAll: 'all',
-      filterCenterHsjd: 'hsjd',
-      filterCenterHospitales: 'hospitales',
-      filterCenterAreas: 'areas',
-      filterCenterUnits: 'units'
-    };
-    for (const [id, value] of Object.entries(categories)) {
-      const active = category === value;
-      byId(id).classList.toggle('active', active);
-      byId(id).setAttribute('aria-pressed', String(active));
-    }
-    if (rerender) renderCenterList();
-  }
 
-  function handleCenterSearch(event) {
-    state.centerSearchQuery = Catalog.normalizeSearch(event.target.value);
-    renderCenterList();
-  }
 
-  function renderCenterList() {
-    const container = byId('centerListGrid');
-    container.replaceChildren();
 
-    const query = state.centerSearchQuery;
-    const category = state.centerFilterCategory;
 
-    const filtered = state.centrosList.filter((centro) => {
-      if (category === 'hsjd' && !centro.esAreaAtraccionHsjd) return false;
-      if (category === 'hospitales' && !centro.tipo.toLowerCase().includes('hospital')) return false;
-      if (category === 'areas' && !centro.tipo.toLowerCase().includes('área de salud') && !centro.tipo.toLowerCase().includes('area de salud')) return false;
-      if (category === 'units' && !centro.unidadEjecutora) return false;
 
-      if (query) {
-        const parent = state.centrosList.find((item) => item.codigo === centro.parentAreaCode)?.nombre || '';
-        const text = Catalog.normalizeSearch(`${centro.codigo} ${centro.nombre} ${centro.tipo} ${centro.unidadEjecutora} ${centro.region} ${centro.areaAtraccion} ${parent}`);
-        return text.includes(query);
-      }
-      return true;
-    });
 
-    if (filtered.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'empty-inline';
-      empty.textContent = 'No se encontraron centros de salud que coincidan con la búsqueda.';
-      container.appendChild(empty);
-      return;
-    }
 
-    for (const centro of filtered) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `center-card${state.selectedCenter?.codigo === centro.codigo ? ' selected' : ''}`;
-      
-      const header = document.createElement('div');
-      header.className = 'center-card-header';
-      const badge = document.createElement('span');
-      badge.className = 'center-code-badge';
-      badge.textContent = centro.codigo;
-      const typeSpan = document.createElement('span');
-      typeSpan.className = 'center-card-sub';
-      typeSpan.textContent = centro.tipo;
-      header.append(badge, typeSpan);
-
-      const name = document.createElement('h3');
-      name.className = 'center-card-name';
-      name.textContent = centro.nombre;
-
-      const sub = document.createElement('p');
-      sub.className = 'center-card-sub';
-      const parent = state.centrosList.find((item) => item.codigo === centro.parentAreaCode);
-      sub.textContent = [centro.region, centro.areaAtraccion, parent ? `Área: ${parent.nombre}` : ''].filter(Boolean).join(' · ') || 'Sin ubicación registrada';
-
-      const meta = document.createElement('div');
-      meta.className = 'center-card-meta';
-      const unitBadge = document.createElement('span');
-      unitBadge.className = 'center-auth-count';
-      unitBadge.textContent = centro.unidadEjecutora ? `UE ${centro.unidadEjecutora}` : 'UE por confirmar';
-      meta.appendChild(unitBadge);
-
-      if (centro.source === 'local') meta.appendChild(createTag('Registro local', 'local-tag'));
-
-      if (centro.esAreaAtraccionHsjd) {
-        const hsjdTag = createTag('Atracción HSJD', 'tag auth-hsjd');
-        meta.appendChild(hsjdTag);
-      }
-
-      card.append(header, name, sub, meta);
-      card.title = state.admin && centro.source === 'local' ? 'Editar este registro local' : 'Seleccionar este establecimiento';
-      card.addEventListener('click', () => {
-        if (state.admin && centro.source === 'local' && !byId('addCenterFromDirectoryButton').hidden) openCenterEditor(centro);
-        else selectCenter(centro);
-      });
-      container.appendChild(card);
-    }
-  }
-
-  function selectCenter(centro) {
-    state.selectedCenter = centro;
-    state.visibleCount = PAGE_SIZE;
-
-    byId('selectedCenterLabel').textContent = `${centro.nombre} (${centro.codigo})`;
-    byId('clearCenterFilterButton').hidden = false;
-    updateCenterSelectorVisibility();
-
-    byId('centerActiveBanner').hidden = false;
-    byId('centerActiveTitle').textContent = state.referralPublished
-      ? `Oferta autorizada para: ${centro.nombre} (${centro.codigo})`
-      : `Centro seleccionado: ${centro.nombre} (${centro.codigo})`;
-    byId('centerActiveSubtitle').textContent = state.referralPublished
-      ? `${centro.tipo} · ${centro.region} · ${centro.totalAutorizadas} pruebas autorizadas para referencia al HSJD`
-      : [centro.tipo, centro.region, centro.unidadEjecutora ? `Unidad ejecutora ${centro.unidadEjecutora}` : 'Unidad ejecutora por confirmar', 'La clasificación de pruebas continúa en proceso'].filter(Boolean).join(' · ');
-
-    closeDialog('centerDialog');
-    renderDivisions();
-    renderList();
-    showToast(state.referralPublished
-      ? `Mostrando la oferta autorizada para ${centro.nombre}.`
-      : `${centro.nombre} seleccionado. Se mantiene visible el catálogo general porque la clasificación está en proceso.`,
-    state.referralPublished ? 'success' : 'warning');
-  }
-
-  function clearCenterFilter() {
-    state.selectedCenter = null;
-    state.visibleCount = PAGE_SIZE;
-
-    byId('selectedCenterLabel').textContent = 'Seleccionar área, unidad o centro…';
-    byId('clearCenterFilterButton').hidden = true;
-    updateCenterSelectorVisibility();
-    byId('centerActiveBanner').hidden = true;
-
-    closeDialog('centerDialog');
-    renderDivisions();
-    renderList();
-    showToast('Selección de centro eliminada.');
-  }
-
-  function populateParentAreaOptions(currentCode = '') {
-    const select = byId('centerParentInput');
-    select.replaceChildren(new Option('No corresponde / sin definir', ''));
-    const areas = state.centrosList.filter((center) => {
-      const type = Catalog.normalizeSearch(center.tipo);
-      return center.codigo !== currentCode && type.includes('area de salud');
-    });
-    for (const area of areas) select.appendChild(new Option(`${area.nombre} (${area.codigo})`, area.codigo));
-  }
-
-  function openCenterEditor(center = null) {
-    if (!state.admin) return openAdmin();
-    const record = center || {};
-    state.editingCenterCode = center?.codigo || null;
-    byId('centerEditorTitle').textContent = center ? 'Editar área o unidad local' : 'Agregar área o unidad';
-    byId('centerCodeInput').value = record.codigo || '';
-    byId('centerCodeInput').disabled = Boolean(center);
-    byId('centerNameInput').value = record.nombre || '';
-    byId('centerTypeInput').value = record.tipo || 'Área de Salud';
-    byId('centerExecutiveUnitInput').value = record.unidadEjecutora || '';
-    byId('centerRegionInput').value = record.region || '';
-    byId('centerNetworkInput').value = record.red || '';
-    byId('centerHospitalInput').value = record.hospitalReferencia || '';
-    populateParentAreaOptions(record.codigo || '');
-    byId('centerParentInput').value = record.parentAreaCode || '';
-    byId('deleteCenterButton').hidden = !center;
-    byId('centerEditorError').hidden = true;
-    closeDialog('centerDialog');
-    closeDialog('adminDialog');
-    openDialog('centerEditorDialog', center ? 'centerNameInput' : 'centerCodeInput');
-  }
-
-  async function saveCenter(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    if (!form.checkValidity()) return form.reportValidity();
-    const type = byId('centerTypeInput').value;
-    const parentAreaCode = byId('centerParentInput').value;
-    const unitCode = byId('centerExecutiveUnitInput').value.trim();
-    const error = byId('centerEditorError');
-    error.hidden = true;
-
-    if (Catalog.normalizeSearch(type) === 'unidad ejecutora' && !parentAreaCode) {
-      error.textContent = 'Seleccione el área de salud a la que corresponde esta unidad.';
-      error.hidden = false;
-      return;
-    }
-    if (unitCode && !/^\d{2,12}$/.test(unitCode)) {
-      error.textContent = 'El código de unidad ejecutora debe contener únicamente números.';
-      error.hidden = false;
-      return;
-    }
-
-    const code = state.editingCenterCode || byId('centerCodeInput').value;
-    const normalizedCode = code.trim().toUpperCase().replace(/\s+/g, '-');
-    if (!state.editingCenterCode && (state.officialCenterCodes.has(normalizedCode) || state.centrosList.some((center) => center.codigo === normalizedCode))) {
-      error.textContent = 'Ese código interno ya existe en el directorio.';
-      error.hidden = false;
-      return;
-    }
-
-    const existing = state.centrosList.find((center) => center.codigo === state.editingCenterCode);
-    const button = byId('saveCenterButton');
-    button.disabled = true;
-    try {
-      const record = Catalog.normalizeCenter({
-        codigo: code,
-        nombre: byId('centerNameInput').value,
-        tipo: type,
-        unidadEjecutora: unitCode,
-        parentAreaCode,
-        region: byId('centerRegionInput').value,
-        red: byId('centerNetworkInput').value,
-        hospitalReferencia: byId('centerHospitalInput').value,
-        areaAtraccion: existing?.areaAtraccion || '',
-        source: 'local',
-        createdAt: existing?.createdAt
-      }, { now: new Date().toISOString(), source: 'local' });
-      await DB.upsertCenter(record, existing ? 'actualización de directorio' : 'creación de directorio');
-      closeDialog('centerEditorDialog');
-      await refreshCenterDirectory();
-      showToast(existing ? 'Registro local actualizado.' : 'Área o unidad agregada al directorio local.', 'success');
-      openCenterDialog({ manage: true });
-    } catch (saveError) {
-      error.textContent = saveError.message || 'No se pudo guardar el registro.';
-      error.hidden = false;
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  async function deleteCurrentCenter() {
-    const center = state.centrosList.find((item) => item.codigo === state.editingCenterCode && item.source === 'local');
-    if (!center) return;
-    const hasChildren = state.centrosList.some((item) => item.parentAreaCode === center.codigo);
-    if (hasChildren) {
-      showToast('No se puede eliminar el área mientras tenga unidades asociadas.', 'warning');
-      return;
-    }
-    if (!window.confirm(`¿Eliminar "${center.nombre}" del directorio local?`)) return;
-    try {
-      await DB.deleteCenter(center.codigo, center.nombre);
-      if (state.selectedCenter?.codigo === center.codigo) clearCenterFilter();
-      closeDialog('centerEditorDialog');
-      await refreshCenterDirectory();
-      showToast('Registro local eliminado.', 'success');
-      openCenterDialog({ manage: true });
-    } catch (error) {
-      showToast(error.message || 'No se pudo eliminar el registro.', 'error');
-    }
-  }
 
   function updateEmptyState() {
     const query = String(state.query || '').trim();
@@ -913,7 +469,7 @@
       text.textContent = 'Pruebe con el código de digitación, otro nombre del análisis o el tipo de muestra.';
     } else {
       title.textContent = 'No hay análisis con estos filtros';
-      text.textContent = 'Elija «Todas» en las divisiones o quite la selección de centro.';
+      text.textContent = 'Elija «Todas» en las divisiones para ver el catálogo completo.';
     }
   }
 
@@ -961,8 +517,6 @@
   async function copyTest(test, button) {
     try {
       await copyText(Catalog.formatTestText(test, {
-        center: state.selectedCenter,
-        referralPublished: state.referralPublished,
         admin: state.admin
       }));
       const original = button.textContent;
@@ -975,8 +529,6 @@
 
   async function shareTest(test) {
     const text = Catalog.formatTestText(test, {
-      center: state.selectedCenter,
-      referralPublished: state.referralPublished,
       admin: state.admin
     });
     try {
@@ -1232,7 +784,6 @@
     await DB.importBackup(parsed, parsed.tests);
     state.expanded.clear();
     await refreshData();
-    await refreshCenterDirectory();
     showToast(`Respaldo importado (${parsed.tests.length} análisis, ${parsed.centers.length} áreas o unidades).`, 'success');
   }
 
@@ -1284,8 +835,8 @@
   }
 
   async function updateAdminSummary() {
-    const [source, backup, centers] = await Promise.all([DB.getMeta('catalog_source_label'), DB.getMeta('last_backup'), DB.getAllCenters()]);
-    byId('adminRecordCount').textContent = `${state.tests.length} pruebas · ${centers.length} áreas/unidades locales`;
+    const [source, backup] = await Promise.all([DB.getMeta('catalog_source_label'), DB.getMeta('last_backup')]);
+    byId('adminRecordCount').textContent = `${state.tests.length} pruebas`;
     byId('adminSource').textContent = source || (state.tests.length ? 'Base existente' : 'Sin catálogo');
     byId('adminBackupStatus').textContent = backup ? formatDateTime(backup) : 'Pendiente';
   }
@@ -1310,7 +861,6 @@
 
   async function enterAdminMode() {
     state.admin = true;
-    updateCenterSelectorVisibility();
     DB.pruneAudit?.().catch(() => {});
     renderList();
     await updateAdminSummary();
@@ -1433,15 +983,8 @@
     });
     byId('retryCatalogButton').addEventListener('click', ensureCatalog);
     byId('adminButton').addEventListener('click', openAdmin);
-    byId('classificationToggle').addEventListener('click', () => {
-      setClassificationCollapsed(!byId('classificationStatusBanner').classList.contains('collapsed'));
-    });
     byId('pinForm').addEventListener('submit', handlePinSubmit);
     byId('newTestButton').addEventListener('click', () => openEditor());
-    byId('manageCentersButton').addEventListener('click', () => {
-      closeDialog('adminDialog');
-      openCenterDialog({ manage: true });
-    });
     byId('editorForm').addEventListener('submit', saveEditor);
     byId('deleteTestButton').addEventListener('click', deleteCurrentTest);
     byId('exportBackupButton').addEventListener('click', exportBackup);
@@ -1461,26 +1004,12 @@
       closeDialog('adminDialog');
       openDialog('auditDialog');
     });
-    byId('centerSelectorButton').addEventListener('click', () => openCenterDialog());
-    byId('clearCenterFilterButton').addEventListener('click', clearCenterFilter);
-    byId('resetCenterBannerButton').addEventListener('click', clearCenterFilter);
-    byId('resetCenterFilterDialogBtn').addEventListener('click', clearCenterFilter);
-    byId('centerSearchInput').addEventListener('input', handleCenterSearch);
-    byId('filterCenterAll').addEventListener('click', () => setCenterCategory('all'));
-    byId('filterCenterHsjd').addEventListener('click', () => setCenterCategory('hsjd'));
-    byId('filterCenterHospitales').addEventListener('click', () => setCenterCategory('hospitales'));
-    byId('filterCenterAreas').addEventListener('click', () => setCenterCategory('areas'));
-    byId('filterCenterUnits').addEventListener('click', () => setCenterCategory('units'));
-    byId('addCenterFromDirectoryButton').addEventListener('click', () => openCenterEditor());
-    byId('centerEditorForm').addEventListener('submit', saveCenter);
-    byId('deleteCenterButton').addEventListener('click', deleteCurrentCenter);
 
     byId('changePinForm').addEventListener('submit', changePin);
     byId('pinSetupForm').addEventListener('submit', handlePinSetup);
     byId('lockAdminButton').addEventListener('click', () => {
       state.admin = false;
-      updateCenterSelectorVisibility();
-      closeDialog('adminDialog');
+        closeDialog('adminDialog');
       renderList();
       showToast('Modo administrador cerrado.');
     });
@@ -1502,10 +1031,7 @@
     window.addEventListener('offline', updateOnlineStatus);
     window.addEventListener('scroll', updateHeaderCompact, { passive: true });
     window.addEventListener('resize', updateHeaderCompact);
-    DB.onChange((reason) => {
-      if (reason === 'centers') refreshCenterDirectory().catch(console.error);
-      else scheduleRefresh();
-    });
+    DB.onChange(() => scheduleRefresh());
   }
 
   async function init() {
@@ -1516,7 +1042,6 @@
     try {
       await DB.openDB();
       await ensureCatalog();
-      await loadReferenceRulesAndCenters();
       renderList();
       if (typeof requestIdleCallback === 'function') {
         requestIdleCallback(() => registerServiceWorker());

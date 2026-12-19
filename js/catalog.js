@@ -170,43 +170,7 @@
     });
   }
 
-  function normalizeCenter(input, options = {}) {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) {
-      throw new Error('Existe un establecimiento que no es un objeto válido.');
-    }
-    const codigo = cleanText(input.codigo, 40).toUpperCase().replace(/\s+/g, '-');
-    const nombre = cleanText(input.nombre, 220);
-    if (!codigo) throw new Error('Cada área o unidad debe incluir un código interno.');
-    if (!nombre) throw new Error(`El establecimiento ${codigo} debe incluir un nombre.`);
 
-    return {
-      codigo,
-      nombre,
-      tipo: cleanText(input.tipo, 80) || 'Área de Salud',
-      unidadEjecutora: cleanText(input.unidadEjecutora, 12),
-      parentAreaCode: cleanText(input.parentAreaCode, 40).toUpperCase(),
-      region: cleanText(input.region, 120),
-      red: cleanText(input.red, 160),
-      hospitalReferencia: cleanText(input.hospitalReferencia, 220),
-      areaAtraccion: cleanText(input.areaAtraccion, 160),
-      esAreaAtraccionHsjd: Boolean(input.esAreaAtraccionHsjd) || normalizeSearch(input.areaAtraccion).includes('atraccion hsjd'),
-      source: cleanText(input.source, 40) || options.source || 'local',
-      createdAt: cleanText(input.createdAt, 64) || options.now || new Date().toISOString(),
-      updatedAt: options.now || cleanText(input.updatedAt, 64) || cleanText(input.createdAt, 64) || new Date().toISOString()
-    };
-  }
-
-  function normalizeCenters(list, options = {}) {
-    if (!Array.isArray(list)) throw new Error('El respaldo no contiene una lista válida de áreas y unidades.');
-    if (list.length > MAX_CENTERS) throw new Error(`El directorio supera el máximo de ${MAX_CENTERS} registros.`);
-    const seen = new Set();
-    return list.map((item, index) => {
-      const record = normalizeCenter(item, options);
-      if (seen.has(record.codigo)) throw new Error(`El código de establecimiento ${record.codigo} está duplicado (registro ${index + 1}).`);
-      seen.add(record.codigo);
-      return record;
-    });
-  }
 
   function normalizeAudit(list) {
     if (!Array.isArray(list)) throw new Error('El historial del respaldo no es una lista válida.');
@@ -354,7 +318,7 @@
       ...payload,
       tests: normalizeCatalog(payload.tests),
       audit: normalizeAudit(payload.audit || []),
-      centers: normalizeCenters(payload.centers || [])
+      centers: []
     };
   }
 
@@ -495,13 +459,6 @@
     if (hasPendingValidation(test)) {
       lines.push('AVISO: esta ficha contiene textos pendientes de validación por el laboratorio.');
     }
-    if (options.center) {
-      lines.push(`Centro seleccionado: ${options.center.nombre} (${options.center.codigo})`);
-      if (options.center.unidadEjecutora) lines.push(`Unidad ejecutora: ${options.center.unidadEjecutora}`);
-    }
-    if (options.referralPublished === false) {
-      lines.push('Estado de referencia: EN PROCESO. Esta ficha no confirma autorización para referir la prueba.');
-    }
 
     for (const section of SECTIONS) {
       const details = section.fields
@@ -534,64 +491,6 @@
     return '\uFEFF' + [headers, ...rows].map((row) => row.map(csvSafe).join(',')).join('\r\n');
   }
 
-  async function fetchReferenceRules() {
-    try {
-      const payload = await fetchJson('./config/reglas_referencia.json');
-      return payload;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  async function fetchOfertaCentros() {
-    try {
-      const payload = await fetchJson('./config/oferta_centros.json');
-      return payload;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  async function fetchCenterDirectory() {
-    const payload = await fetchJson('./config/directorio_centros.json');
-    if (!Array.isArray(payload?.centros)) throw new Error('El directorio de centros no tiene una estructura válida.');
-    return { ...payload, centros: normalizeCenters(payload.centros, { source: 'official' }) };
-  }
-
-  async function fetchEstadoClasificacion() {
-    try {
-      const payload = await fetchJson('./config/estado_clasificacion.json');
-      return payload;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  async function fetchExecutiveUnits() {
-    try {
-      return await fetchJson('./config/unidades_ejecutoras.json');
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function getAuthTagInfo(tipo) {
-    switch (tipo) {
-      case 'hsjd':
-        return { label: 'Área HSJD', className: 'auth-hsjd', title: 'Autorizada para área de atracción HSJD' };
-      case 'todos_ccss':
-        return { label: 'Todos CCSS', className: 'auth-todos', title: 'Autorizada para todos los centros CCSS' };
-      case 'centros_especificos':
-        return { label: 'Centros específicos', className: 'auth-especificos', title: 'Autorizada para centros de salud específicos' };
-      case 'condicionada':
-        return { label: 'Recepción condicionada', className: 'auth-condicionada', title: 'Recepción bajo condición clínica o administrativa' };
-      case 'pendiente':
-        return { label: 'Pendiente', className: 'auth-pendiente', title: 'Pendiente de clasificar por jefatura' };
-      default:
-        return null;
-    }
-  }
-
   global.PreanalyticsCatalog = Object.freeze({
     OFFICIAL_SOURCE_VERSION,
     OFFICIAL_FINGERPRINT,
@@ -603,15 +502,7 @@
     WIDE_FIELDS,
     normalizeTest,
     normalizeCatalog,
-    normalizeCenter,
-    normalizeCenters,
     fetchOfficialCatalog,
-    fetchReferenceRules,
-    fetchOfertaCentros,
-    fetchCenterDirectory,
-    fetchEstadoClasificacion,
-    fetchExecutiveUnits,
-    getAuthTagInfo,
     seedIfEmpty,
     catalogFingerprint,
     incompleteFields,
