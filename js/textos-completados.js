@@ -5,7 +5,8 @@
  * y cuyo final se completó en diciembre de 2026 (catálogo ago2026-v2.5).
  * Nivel: 'fuente' = valor tomado de una fuente externa citada;
  *        'ficha' = tomado de la misma ficha o de una ficha hermana del catálogo;
- *        'redaccion' = cierre de la frase por redacción técnica.
+ *        'redaccion' = cierre de la frase por redacción técnica;
+ *        'correccion' = dato corregido en revisión técnica (este no venía cortado).
  * Todos deben validarse con la sección del laboratorio responsable.
  * Formato: id de la ficha -> [campo, nivel, fuente].
  */
@@ -142,7 +143,7 @@
     "277": [["uso_clinico", "redaccion", "redacción técnica general"]],
     "283": [["indic_paciente", "ficha", "procedimiento de toma de la misma ficha"]],
     "290": [["uso_clinico", "redaccion", "redacción técnica general"]],
-    "295": [["obs_toma", "redaccion", ""]],
+    "295": [["obs_toma", "redaccion", ""], ["tipo_muestra", "correccion", "La misma ficha describe botellas de hemocultivo; el tipo de muestra decía \"Sangre total EDTA\", que corresponde a otro tubo."]],
     "310": [["uso_clinico", "redaccion", "redacción técnica general"]],
     "311": [["valores_referencia", "fuente", "https://www.bioscientia.de/media/bpadfny1/br253_igfbp3_referenzbereiche.pdf (Roche IGFBP-3)"]],
     "448": [["valores_referencia", "fuente", "https://www.bioscientia.de/media/q1pb2dvi/br252_igf1_referenzbereiche.pdf (Elecsys IGF-1, Roche)"]],

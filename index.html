@@ -117,13 +117,34 @@
         </div>
         <button class="icon-button" type="button" data-close-dialog="pinDialog" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
-      <p class="dialog-copy">Ingrese el PIN para editar o restaurar el catálogo. El PIN inicial es <strong>1234</strong>.</p>
+      <p class="dialog-copy">Ingrese el PIN para editar o restaurar el catálogo.</p>
       <label for="pinInput">PIN</label>
       <input id="pinInput" type="password" minlength="4" maxlength="24" autocomplete="current-password" required>
       <p id="pinError" class="form-error" role="alert" hidden>PIN incorrecto.</p>
       <div class="dialog-actions">
         <button class="button secondary" type="button" data-close-dialog="pinDialog">Cancelar</button>
         <button id="pinSubmitButton" class="button primary" type="submit">Ingresar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pinSetupDialog" class="dialog dialog-small" aria-labelledby="pinSetupTitle">
+    <form id="pinSetupForm" method="dialog">
+      <div class="dialog-header">
+        <div>
+          <p class="dialog-kicker">Protección local</p>
+          <h2 id="pinSetupTitle">Defina un PIN propio</h2>
+        </div>
+      </div>
+      <p class="dialog-copy">Este dispositivo todavía usa el PIN inicial. Defina uno propio para continuar.</p>
+      <label for="pinSetupInput">Nuevo PIN (4 a 24 caracteres)</label>
+      <input id="pinSetupInput" type="password" minlength="4" maxlength="24" autocomplete="new-password" required>
+      <label for="pinSetupRepeat">Repita el PIN</label>
+      <input id="pinSetupRepeat" type="password" minlength="4" maxlength="24" autocomplete="new-password" required>
+      <p id="pinSetupError" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button secondary" type="button" data-close-dialog="pinSetupDialog">Cancelar</button>
+        <button class="button primary" type="submit">Guardar y entrar</button>
       </div>
     </form>
   </dialog>

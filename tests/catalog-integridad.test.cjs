@@ -67,12 +67,15 @@ test('every cut field is either still marked incomplete or recorded as completed
   }
   assert.equal(pending + done, listed);
   assert.equal(done, 247);
+  let corrections = 0;
   for (const [id, entries] of Object.entries(completed)) {
     for (const [key, level] of entries) {
+      assert.ok(['fuente', 'ficha', 'redaccion', 'correccion'].includes(level), `${id} ${key}`);
+      if (level === 'correccion') { corrections += 1; continue; }
       assert.ok((incomplete[id] || []).some(([cut]) => cut === key), `${id} ${key} no estaba cortado`);
-      assert.ok(['fuente', 'ficha', 'redaccion'].includes(level), `${id} ${key}`);
     }
   }
+  assert.equal(corrections, 1);
 });
 
 test('copied text hides the origin of a completed field outside admin mode', () => {

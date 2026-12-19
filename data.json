@@ -7053,7 +7053,7 @@
     "nombre": "Hemocultivos",
     "indic_paciente": "Para pacientes adultos, recolectar de **8-10 mL** de sangre venosa o arterial e inocular en botella de hemocultivo. En el caso de neonatos, de **1-3 mL** según peso",
     "uso_clinico": "Detección de bacteriemia o fungemia en pacientes con sospecha de sepsis.",
-    "tipo_muestra": "Sangre total **EDTA**",
+    "tipo_muestra": "Sangre venosa inoculada en botellas de hemocultivo",
     "proc_toma": "Hemocultivo tomado por médico.",
     "obs_toma": "Las botellas de hemocultivo deben transportarse al Laboratorio Clínico lo más pronto posible a temperatura ambiente; idealmente en un tiempo menor de **2 horas** luego de inoculada la botella para su incubación a **35-37 °C**. De esta manera, evitar retrasos en la detección de microorganismos.",
     "estab_contenedor": "Entregar en menos de **2 horas** a temperatura ambiente",

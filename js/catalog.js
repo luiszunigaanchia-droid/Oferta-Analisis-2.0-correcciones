@@ -20,7 +20,7 @@
   });
   // SHA-256 del data.json publicado con OFFICIAL_SOURCE_VERSION. Una prueba falla si data.json
   // cambia sin actualizar esta huella; al subir la versión, muévala a PREVIOUS_OFFICIAL_FINGERPRINTS.
-  const OFFICIAL_FINGERPRINT = '73b7dbd8a62c1a266b22593dee2373efe111af12bd42a02a5e7f6c35e5f4c1b9';
+  const OFFICIAL_FINGERPRINT = '13edc19318de9ea93e23e9be71cf121b99fc5226037fe3c10460fb2611216584';
   const FETCH_TIMEOUT_MS = 20000;
   const MAX_RECORDS = 5000;
   const MAX_CENTERS = 1000;
@@ -480,11 +480,21 @@
     return entries.map(([key, level, source]) => ({ key, level, source, label: FIELD_LABELS.get(key) || key }));
   }
 
+  // La ficha lleva textos que el laboratorio todavía debe validar.
+  function hasPendingValidation(test) {
+    return incompleteFields(test).length > 0 || completedFields(test).length > 0;
+  }
+
   function formatTestText(test, options = {}) {
     const incomplete = incompleteFields(test);
     const incompleteKeys = new Set(incomplete.map((field) => field.key));
-    const completedKeys = new Set(completedFields(test).map((field) => field.key));
+    const completed = completedFields(test);
+    const completedKeys = new Set(completed.map((field) => field.key));
+    const correctedKeys = new Set(completed.filter((field) => field.level === 'correccion').map((field) => field.key));
     const lines = [`PRUEBA: ${test.nombre}`];
+    if (hasPendingValidation(test)) {
+      lines.push('AVISO: esta ficha contiene textos pendientes de validación por el laboratorio.');
+    }
     if (options.center) {
       lines.push(`Centro seleccionado: ${options.center.nombre} (${options.center.codigo})`);
       if (options.center.unidadEjecutora) lines.push(`Unidad ejecutora: ${options.center.unidadEjecutora}`);
@@ -501,7 +511,9 @@
           const mark = incompleteKeys.has(key)
             ? ' [texto incompleto en la fuente]'
             : completedKeys.has(key)
-              ? (options.admin ? ' [final completado; validar con el laboratorio]' : ' [pendiente de validación]')
+              ? (options.admin
+                ? (correctedKeys.has(key) ? ' [dato corregido; validar con el laboratorio]' : ' [final completado; validar con el laboratorio]')
+                : ' [pendiente de validación]')
               : '';
           return `- ${label}${mark}: ${value}`;
         });
@@ -603,6 +615,7 @@
     seedIfEmpty,
     catalogFingerprint,
     incompleteFields,
+    hasPendingValidation,
     completedFields,
     parseBackupPayload,
     normalizeSearch,

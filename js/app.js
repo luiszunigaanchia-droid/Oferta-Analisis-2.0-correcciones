@@ -5,6 +5,7 @@
   const Catalog = window.PreanalyticsCatalog;
 
   const PAGE_SIZE = 40;
+  const DEFAULT_PIN_HINT = '1234';
 
   const state = {
     tests: [],
@@ -371,7 +372,8 @@
   const COMPLETED_ORIGIN = {
     fuente: 'Final completado con fuente externa',
     ficha: 'Final completado desde el catálogo',
-    redaccion: 'Final completado por redacción técnica'
+    redaccion: 'Final completado por redacción técnica',
+    correccion: 'Dato corregido en revisión técnica'
   };
 
   function createField(key, label, value, incomplete, completed) {
@@ -520,6 +522,11 @@
     if (test.codigo_digitacion && !Catalog.isUninformativeValue(test.codigo_digitacion)) {
       meta.appendChild(createTag(test.codigo_digitacion));
     }
+    if (Catalog.hasPendingValidation?.(test)) {
+      const pending = createTag('Textos por validar', 'pending-tag');
+      pending.title = 'Esta ficha tiene textos que el laboratorio aún debe validar.';
+      meta.appendChild(pending);
+    }
 
     const rule = state.rulesById.get(String(test.id));
     if (state.referralPublished && rule) {
@@ -558,22 +565,19 @@
     const details = document.createElement('div');
     details.className = 'card-details-inner';
     detailsOuter.appendChild(details);
-    let detailsBuilt = false;
 
-    if (state.expanded.has(test.id)) {
-      buildCardDetails(details, test);
-      detailsBuilt = true;
-    }
+    if (state.expanded.has(test.id)) buildCardDetails(details, test);
 
     toggle.addEventListener('click', () => {
-      if (!detailsBuilt) {
-        buildCardDetails(details, test);
-        detailsBuilt = true;
-      }
-      if (state.expanded.has(test.id)) state.expanded.delete(test.id);
-      else state.expanded.add(test.id);
-      card.classList.toggle('open', state.expanded.has(test.id));
-      toggle.setAttribute('aria-expanded', String(state.expanded.has(test.id)));
+      if (!details.childElementCount) buildCardDetails(details, test);
+      const open = !state.expanded.has(test.id);
+      if (open) state.expanded.add(test.id);
+      else state.expanded.delete(test.id);
+      card.classList.toggle('open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      // Al cerrar se descarta el detalle: se reconstruye al volver a abrir y la
+      // lista no acumula nodos de fichas que ya nadie está leyendo.
+      if (!open) window.setTimeout(() => { if (!card.classList.contains('open')) details.replaceChildren(); }, 220);
       updateExpandButton();
     });
 
@@ -582,6 +586,13 @@
     heading.appendChild(toggle);
     card.append(heading, detailsOuter);
     return card;
+  }
+
+  // Libera el detalle de las fichas cerradas antes de añadir una página más.
+  function releaseClosedDetails(list) {
+    for (const inner of list.querySelectorAll('.test-card:not(.open) .card-details-inner')) {
+      if (inner.childElementCount) inner.replaceChildren();
+    }
   }
 
   function setupScrollObserver(list) {
@@ -600,6 +611,7 @@
           const nextBatch = allVisible.slice(state.visibleCount, state.visibleCount + PAGE_SIZE);
           state.visibleCount += nextBatch.length;
 
+          releaseClosedDetails(list);
           const fragment = document.createDocumentFragment();
           for (const test of nextBatch) fragment.appendChild(createTestCard(test));
           list.insertBefore(fragment, sentinel);
@@ -1071,13 +1083,15 @@
         return;
       }
       state.pinAttempts = 0;
-      state.admin = true;
-      updateCenterSelectorVisibility();
-      DB.pruneAudit?.().catch(() => {});
       closeDialog('pinDialog');
-      renderList();
-      await updateAdminSummary();
-      openDialog('adminDialog');
+      // Con el PIN de fábrica no se entra: primero hay que definir uno propio.
+      if (await DB.isDefaultPin()) {
+        byId('pinSetupError').hidden = true;
+        byId('pinSetupForm').reset();
+        openDialog('pinSetupDialog', 'pinSetupInput');
+        return;
+      }
+      await enterAdminMode();
     } catch (error) {
       showToast(error.message || 'No se pudo verificar el PIN.', 'error');
     } finally {
@@ -1294,6 +1308,40 @@
     byId('auditEmpty').hidden = rows.length !== 0;
   }
 
+  async function enterAdminMode() {
+    state.admin = true;
+    updateCenterSelectorVisibility();
+    DB.pruneAudit?.().catch(() => {});
+    renderList();
+    await updateAdminSummary();
+    openDialog('adminDialog');
+  }
+
+  async function handlePinSetup(event) {
+    event.preventDefault();
+    const value = byId('pinSetupInput').value;
+    const error = byId('pinSetupError');
+    if (value === DEFAULT_PIN_HINT) {
+      error.textContent = 'Elija un PIN distinto del inicial.';
+      error.hidden = false;
+      return;
+    }
+    if (value !== byId('pinSetupRepeat').value) {
+      error.textContent = 'Los dos PIN no coinciden.';
+      error.hidden = false;
+      return;
+    }
+    try {
+      await DB.setPin(value);
+      closeDialog('pinSetupDialog');
+      showToast('PIN actualizado.', 'success');
+      await enterAdminMode();
+    } catch (err) {
+      error.textContent = err.message || 'No se pudo guardar el PIN.';
+      error.hidden = false;
+    }
+  }
+
   async function changePin(event) {
     event.preventDefault();
     try {
@@ -1428,6 +1476,7 @@
     byId('deleteCenterButton').addEventListener('click', deleteCurrentCenter);
 
     byId('changePinForm').addEventListener('submit', changePin);
+    byId('pinSetupForm').addEventListener('submit', handlePinSetup);
     byId('lockAdminButton').addEventListener('click', () => {
       state.admin = false;
       updateCenterSelectorVisibility();

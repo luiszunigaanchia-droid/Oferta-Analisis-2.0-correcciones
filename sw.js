@@ -1,7 +1,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'oferta-correcciones-preanalitica-';
-const CACHE_NAME = `${CACHE_PREFIX}v7.5.0`;
+const CACHE_NAME = `${CACHE_PREFIX}v7.6.0`;
 const NAVIGATION_TIMEOUT_MS = 3000;
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
 const APP_SHELL = [

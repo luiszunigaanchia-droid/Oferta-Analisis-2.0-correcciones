@@ -303,9 +303,19 @@
     await runTransaction([STORE_META, STORE_AUDIT], 'readwrite', ({ meta, audit }) => {
       meta.put({ key: 'pin_salt', value: saltBase64 });
       meta.put({ key: 'pin_hash', value: hash });
+      meta.put({ key: 'pin_is_default', value: clean === DEFAULT_PIN });
       meta.delete('pin');
       audit.put(createAudit('PIN', 'PIN administrativo actualizado.'));
     });
+  }
+
+  // true mientras el dispositivo siga usando el PIN inicial de fábrica.
+  async function isDefaultPin() {
+    const [flag, hash, salt] = await Promise.all([getMeta('pin_is_default'), getMeta('pin_hash'), getMeta('pin_salt')]);
+    if (flag !== null) return Boolean(flag);
+    if (hash && salt) return (await derivePinHash(DEFAULT_PIN, salt)) === hash;
+    const legacyPin = await getMeta('pin');
+    return String(legacyPin || DEFAULT_PIN) === DEFAULT_PIN;
   }
 
   async function verifyPin(pin) {
@@ -376,6 +386,7 @@
     importBackup,
     verifyPin,
     setPin,
+    isDefaultPin,
     recordBackup,
     onChange
   });
