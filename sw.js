@@ -1,7 +1,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'oferta-correcciones-preanalitica-';
-const CACHE_NAME = `${CACHE_PREFIX}v7.1.0`;
+const CACHE_NAME = `${CACHE_PREFIX}v7.2.0`;
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
 const APP_SHELL = [
   './',
@@ -12,6 +12,11 @@ const APP_SHELL = [
   './js/textos-incompletos.js',
   './js/catalog.js',
   './js/app.js',
+  './fonts/atkinson-hyperlegible-next-latin-400-normal.woff2',
+  './fonts/atkinson-hyperlegible-next-latin-600-normal.woff2',
+  './fonts/atkinson-hyperlegible-next-latin-700-normal.woff2',
+  './fonts/ibm-plex-mono-latin-400-normal.woff2',
+  './fonts/ibm-plex-mono-latin-600-normal.woff2',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

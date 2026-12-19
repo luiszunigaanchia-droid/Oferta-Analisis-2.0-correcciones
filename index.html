@@ -37,7 +37,7 @@
     <div class="search-row">
       <label class="sr-only" for="searchInput">Buscar análisis</label>
       <span class="search-symbol" aria-hidden="true"><svg class="icon"><use href="#i-search"/></svg></span>
-      <input id="searchInput" type="search" placeholder="Buscar por prueba, código, muestra, perfil o contenido…" autocomplete="off" spellcheck="false">
+      <input id="searchInput" class="search-input" type="search" placeholder="Buscar por prueba, código, muestra, perfil o contenido…" autocomplete="off" spellcheck="false">
       <button id="clearSearchButton" class="clear-search" type="button" aria-label="Limpiar búsqueda" hidden><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
 
@@ -97,8 +97,8 @@
 
     <section id="emptyState" class="empty-state" hidden>
       <div class="empty-icon" aria-hidden="true"><svg class="icon"><use href="#i-search"/></svg></div>
-      <h2>Sin resultados</h2>
-      <p>Pruebe otro nombre, código, muestra, perfil o división.</p>
+      <h2 id="emptyStateTitle">Sin resultados</h2>
+      <p id="emptyStateText">Pruebe otro nombre, código, muestra, perfil o división.</p>
     </section>
   </main>
 
